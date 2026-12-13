@@ -1,0 +1,528 @@
+"""Parse Teks Misa (.docx) and Warta Paroki (.docx) including embedded notasi angka images."""
+
+import base64
+import io
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+from docx import Document
+from PIL import Image
+
+from core.text_splitter import clean_liturgical_text
+
+BLIP_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}blip"
+EMBED_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+
+
+def _extract_paragraph_images(paragraph, doc: Document) -> List[Tuple[str, int, int]]:
+    """Return list of (data_uri, width, height) for images embedded in a paragraph."""
+    results: List[Tuple[str, int, int]] = []
+    for blip in paragraph._element.iter(BLIP_NS):
+        r_id = blip.get(EMBED_ATTR)
+        if not r_id or r_id not in doc.part.related_parts:
+            continue
+        part = doc.part.related_parts[r_id]
+        blob = part.blob
+        try:
+            with Image.open(io.BytesIO(blob)) as im:
+                w, h = im.size
+                # Convert to clean PNG data URI
+                out = io.BytesIO()
+                im.convert("RGBA").save(out, format="PNG")
+                b64 = base64.b64encode(out.getvalue()).decode("ascii")
+                results.append((f"data:image/png;base64,{b64}", w, h))
+        except Exception:
+            continue
+    return results
+
+
+def _is_notasi_image(w: int, h: int) -> bool:
+    """Distinguish music notation strips from small header icons/logos."""
+    return w >= 220 and h >= 45 and (w / max(1, h)) >= 1.4
+
+
+def _extract_code_in_parens(text: str) -> str:
+    """Extract song code inside parentheses, e.g. 'Nyanyian Pembuka (PS. 442/448)' -> 'PS. 442/448'."""
+    matches = re.findall(r"\(([^)]+)\)", text)
+    for m in matches:
+        low = m.strip().lower()
+        if low in ("berdiri", "duduk", "berlutut", "hening sejenak"):
+            continue
+        return m.strip()
+    return ""
+
+
+def _strip_posture_notes(text: str) -> str:
+    """Remove posture directions like (berdiri), (duduk), (berlutut)."""
+    return re.sub(r"\(\s*(?:berdiri|duduk|berlutut|hening sejenak)\s*\)", "", text, flags=re.IGNORECASE).strip()
+
+
+def _strip_speaker_prefix(text: str) -> str:
+    return re.sub(r"^[LIU]\s*[\t.:]?\s+", "", text).strip()
+
+
+def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
+    """Parse a Teks Misa .docx into structured liturgical sections."""
+    doc = Document(io.BytesIO(file_bytes))
+
+    # Build linear stream of items: {"text": str, "images": [(uri, w, h)]}
+    items: List[Dict[str, Any]] = []
+    for p in doc.paragraphs:
+        txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+        imgs = _extract_paragraph_images(p, doc)
+        notasi_imgs = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
+        if txt or notasi_imgs:
+            items.append({"text": txt, "images": notasi_imgs})
+
+    # Also check tables in case any liturgy text or notation is placed in a table
+    for tbl in doc.tables:
+        for row in tbl.rows:
+            row_texts = []
+            row_imgs = []
+            for cell in row.cells:
+                for p in cell.paragraphs:
+                    t = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+                    if t:
+                        row_texts.append(t)
+                    imgs = _extract_paragraph_images(p, doc)
+                    row_imgs.extend([uri for (uri, w, h) in imgs if _is_notasi_image(w, h)])
+            if row_texts or row_imgs:
+                joined = " ".join(dict.fromkeys(row_texts))
+                items.append({"text": joined, "images": row_imgs})
+
+    data: Dict[str, Any] = {
+        "judul_misa": "",
+        "tanggal": "",
+        "daftar_lagu": {
+            "PEMBUKA": "",
+            "TUHAN KASIHANILAH": "",
+            "KEMULIAAN": "",
+            "KUDUS": "",
+            "BAPA KAMI": "",
+            "ANAK DOMBA ALLAH": "",
+            "KOMUNI": "",
+            "PENUTUP": "",
+        },
+        "has_kemuliaan": False,
+        "bacaan_1": {"subtitle": "", "body": ""},
+        "mazmur": {"refren_image": "", "refren_label": "", "ayat": []},
+        "bacaan_2": {"subtitle": "", "body": ""},
+        "bait_pengantar_injil": {"ulangan_image": "", "ulangan_label": "", "ayat": []},
+        "bacaan_injil": {"subtitle": "", "body": ""},
+        "anamnesis_code": "2B",
+        "antifon_komuni": "",
+    }
+
+    state = "HEADER"
+    bacaan_count = 0
+    b1_lines: List[str] = []
+    b2_lines: List[str] = []
+    injil_lines: List[str] = []
+    antifon_lines: List[str] = []
+
+    for item in items:
+        txt = item["text"]
+        low = txt.lower()
+        imgs = item["images"]
+
+        # Skip church letterhead lines
+        if any(k in low for k in ("gereja santo yusup", "jl. k.h", "jawa tengah", "mertoyudan@kas.id")):
+            continue
+
+        # Capture title & date in header
+        if state == "HEADER":
+            if "perayaan ekaristi" in low or "hari minggu" in low or "hari raya" in low:
+                data["judul_misa"] = txt
+                continue
+            if re.search(r"(minggu|sabtu|senin|selasa|rabu|kamis|jumat),?\s+\d+", low):
+                data["tanggal"] = txt
+                continue
+
+        # Extract song numbers anywhere they appear
+        if "nyanyian pembuka" in low or "lagu pembuka" in low:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["PEMBUKA"] = code
+        elif "tuhan kasihanilah" in low and "(" in txt:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["TUHAN KASIHANILAH"] = code
+        elif "kemuliaan" in low:
+            data["has_kemuliaan"] = True
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["KEMULIAAN"] = code
+        elif "kudus" in low and "(" in txt:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["KUDUS"] = code
+        elif "bapa kami" in low and "(" in txt:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["BAPA KAMI"] = code
+        elif "anak domba allah" in low and "(" in txt:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["ANAK DOMBA ALLAH"] = code
+        elif re.match(r"^komuni\b", low) and "(" in txt:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["KOMUNI"] = code
+        elif "nyanyian penutup" in low or "lagu penutup" in low:
+            code = _extract_code_in_parens(txt)
+            if code:
+                data["daftar_lagu"]["PENUTUP"] = code
+
+        # Detect Anamnesis code e.g. "Anamnesis (1A)" or "Anamnesis 2B"
+        if "anamnesis" in low:
+            m = re.search(r"\b([1-3][AB])\b", txt, flags=re.IGNORECASE)
+            if m:
+                data["anamnesis_code"] = m.group(1).upper()
+
+        # Section state transitions
+        if re.search(r"^(?:l\s+)?(?:pembacaan|bacaan)\s+dari\b", low) or re.match(r"^bacaan\s*(i|1|ii|2)\b", low):
+            bacaan_count += 1
+            subtitle = _strip_speaker_prefix(txt)
+            if bacaan_count == 1:
+                state = "BACAAN_1"
+                data["bacaan_1"]["subtitle"] = subtitle
+            else:
+                state = "BACAAN_2"
+                data["bacaan_2"]["subtitle"] = subtitle
+            continue
+
+        if "mazmur tanggapan" in low:
+            state = "MAZMUR"
+            if imgs and not data["mazmur"]["refren_image"]:
+                data["mazmur"]["refren_image"] = imgs[0]
+            continue
+
+        if "bait pengantar injil" in low:
+            state = "BAIT_INJIL"
+            if imgs and not data["bait_pengantar_injil"]["ulangan_image"]:
+                data["bait_pengantar_injil"]["ulangan_image"] = imgs[0]
+            continue
+
+        if "bacaan injil" in low or re.search(r"inilah injil\b", low):
+            state = "INJIL"
+            # Extract gospel reference e.g. "BACAAN INJIL – Yohanes 1:6-8.19-28"
+            m = re.split(r"[–—\-:]", txt, maxsplit=1)
+            if len(m) > 1 and m[1].strip():
+                data["bacaan_injil"]["subtitle"] = m[1].strip()
+            else:
+                data["bacaan_injil"]["subtitle"] = txt
+            continue
+
+        if re.match(r"^homili\b", low) or re.match(r"^syahadat\b", low) or re.match(r"^doa umat\b", low):
+            state = "OTHER"
+            continue
+
+        if "antifon komuni" in low:
+            state = "ANTIFON_KOMUNI"
+            continue
+
+        if "doa sesudah komuni" in low or "doa ardas" in low or "ritus penutup" in low:
+            state = "OTHER"
+            continue
+
+        # Collect content per state
+        if state == "BACAAN_1":
+            if "demikianlah sabda tuhan" in low or "syukur kepada allah" in low:
+                state = "OTHER"
+                continue
+            if txt:
+                # Skip short italic summary line right under subtitle if it's very short and followed by full text
+                b1_lines.append(_strip_speaker_prefix(txt))
+
+        elif state == "MAZMUR":
+            if imgs and not data["mazmur"]["refren_image"]:
+                data["mazmur"]["refren_image"] = imgs[0]
+            if not txt:
+                continue
+            if low.startswith("refren") or low.startswith("ulangan"):
+                data["mazmur"]["refren_label"] = txt
+                continue
+            if re.match(r"^ayat\s*:?$", low):
+                continue
+            cleaned_v = clean_liturgical_text(txt)
+            if cleaned_v:
+                data["mazmur"]["ayat"].append(cleaned_v)
+
+        elif state == "BACAAN_2":
+            if "demikianlah sabda tuhan" in low or "syukur kepada allah" in low:
+                state = "OTHER"
+                continue
+            if txt:
+                b2_lines.append(_strip_speaker_prefix(txt))
+
+        elif state == "BAIT_INJIL":
+            if imgs and not data["bait_pengantar_injil"]["ulangan_image"]:
+                data["bait_pengantar_injil"]["ulangan_image"] = imgs[0]
+            if not txt:
+                continue
+            if low.startswith("ulangan") or low.startswith("refren"):
+                data["bait_pengantar_injil"]["ulangan_label"] = txt
+                continue
+            if re.match(r"^ayat\s*:?$", low):
+                continue
+            cleaned_v = clean_liturgical_text(txt)
+            if cleaned_v:
+                data["bait_pengantar_injil"]["ayat"].append(cleaned_v)
+
+        elif state == "INJIL":
+            if "demikianlah sabda tuhan" in low or "terpujilah kristus" in low:
+                state = "OTHER"
+                continue
+            if txt:
+                injil_lines.append(_strip_speaker_prefix(txt))
+
+        elif state == "ANTIFON_KOMUNI":
+            if txt:
+                antifon_lines.append(_strip_speaker_prefix(txt))
+
+    # For Bacaan 1, Bacaan 2, Injil: often the 1st short line is the italic theme summary
+    # (e.g. "Aku bersukaria di dalam Tuhan."). If there are >= 2 lines and line 1 is short (< 140 chars)
+    # while line 2 is the actual reading, skip the theme summary just like the sample PPT!
+    def _finalize_reading(lines: List[str]) -> str:
+        if len(lines) >= 2 and len(lines[0]) < 150 and len(lines[1]) > 140:
+            lines = lines[1:]
+        return clean_liturgical_text(" ".join(lines))
+
+    data["bacaan_1"]["body"] = _finalize_reading(b1_lines)
+    data["bacaan_2"]["body"] = _finalize_reading(b2_lines)
+    data["bacaan_injil"]["body"] = _finalize_reading(injil_lines)
+    data["antifon_komuni"] = clean_liturgical_text(" ".join(antifon_lines))
+
+    return data
+
+
+def _try_parse_petugas_table(txt: str, is_jawa: bool) -> Optional[Dict[str, str]]:
+    """Convert 'Petugas tata laksana ...' sentence into a clean 2-column table block."""
+    low = txt.lower()
+    if "petugas tata laksana" not in low and "tata laksana" not in low:
+        return None
+    parts = re.split(r"petugas\s+tata\s+laksana\s*:?\s*", txt, maxsplit=1, flags=re.IGNORECASE)
+    if len(parts) < 2:
+        return None
+    header_info = parts[0].strip().rstrip(".")
+    schedule_str = parts[1].strip().rstrip(".")
+    raw_entries = [e.strip() for e in schedule_str.split(",") if e.strip()]
+    if len(raw_entries) < 2:
+        return None
+
+    rows: List[str] = []
+    if header_info:
+        rows.append(header_info)
+    last_day = ""
+    for entry in raw_entries:
+        # Match patterns like "Sabtu KTM", "Minggu pk 06.00 Lingkungan Mangunan", "pk 08.00 lingkungan Pandansari Utara"
+        m = re.match(
+            r"^(?:(Sabtu|Minggu|Senin|Selasa|Rabu|Kamis|Jumat)\s+)?((?:pk\.?|jam)\s*\d{1,2}[.:]\d{2})?\s*(.+)$",
+            entry,
+            flags=re.IGNORECASE,
+        )
+        if m:
+            day = (m.group(1) or "").strip()
+            time_str = (m.group(2) or "").strip()
+            who = (m.group(3) or "").strip()
+            if day:
+                last_day = day.capitalize()
+            if not day and time_str and last_day:
+                label = f"{last_day} {time_str}"
+            elif day and time_str:
+                label = f"{day.capitalize()} {time_str}"
+            elif day:
+                label = day.capitalize()
+            else:
+                label = time_str or "Petugas"
+            # Remove leading 'Lingkungan' so it displays concisely (e.g. 'Mangunan', 'Pandansari Utara')
+            who = re.sub(r"^\s*lingkungan\s+", "", who, flags=re.IGNORECASE).strip()
+            rows.append(f"{label}\t{who}")
+        else:
+            rows.append(entry)
+
+    if len(rows) <= 1:
+        return None
+    return {
+        "kind": "kolekte",
+        "title": "Petugas Tata Laksana",
+        "body": "\n".join(rows),
+    }
+
+
+def _parse_warta_session_lines(title: str, lines: List[str]) -> List[Dict[str, str]]:
+    """Convert raw lines of one Warta/Pawartos session into structured announcement blocks."""
+    blocks: List[Dict[str, str]] = []
+    is_jawa = "pawartos" in title.lower()
+    section_title = "PAWARTOS PAROKI" if is_jawa else "WARTA PAROKI"
+
+    # First slide: Section header
+    blocks.append({"kind": "header", "title": section_title, "body": ""})
+
+    in_marriage = False
+    marriage_sub = ""
+    in_kolekte = False
+    kolekte_groups: List[Dict[str, Any]] = []
+    current_kgroup: Optional[Dict[str, Any]] = None
+    in_gladi = False
+    gladi_lines: List[str] = []
+
+    def _flush_gladi():
+        nonlocal in_gladi, gladi_lines
+        if gladi_lines:
+            blocks.append({"kind": "text", "title": "", "body": "\n".join(gladi_lines)})
+            gladi_lines = []
+        in_gladi = False
+
+    for raw in lines:
+        txt = re.sub(r"[ \t]+", " ", raw.replace("\xa0", " ")).strip()
+        if not txt:
+            continue
+        low = txt.lower()
+
+        # Kolekte section start
+        if low.startswith("kolekte dan sumbangan") or low.startswith("kolekte lan sumbangan"):
+            _flush_gladi()
+            in_marriage = False
+            in_kolekte = True
+            continue
+
+        if in_kolekte:
+            # Check if this is a numeric Rp line or a sub-heading (e.g. "Misa Sabtu 5 Desember...")
+            has_rp = bool(re.search(r"\brp\.?\s*[\d.,]+", low))
+            if not has_rp:
+                current_kgroup = {"heading": txt, "rows": []}
+                kolekte_groups.append(current_kgroup)
+            else:
+                m = re.split(r"\s*:?\s*(?=Rp\b)", txt, maxsplit=1, flags=re.IGNORECASE)
+                if len(m) == 2:
+                    label = m[0].strip().rstrip(":").strip()
+                    val = re.sub(r"\s+", " ", m[1]).strip()
+                    row_str = f"{label}\t{val}"
+                else:
+                    label = txt
+                    row_str = txt
+
+                # Detect standalone kolekte/sumbangan sources (e.g. "Kolekte Sabtu Imam...", "Sumbangan peduli...")
+                # so they do NOT get lumped under a previous Mass heading like "Kolekte Jumat Pertama"
+                lbl_low = label.lower()
+                is_sub_item = bool(
+                    re.match(r"^kolekte\s*(i|ii|1|2|iii|3)\b", lbl_low)
+                    or "cetak teks" in lbl_low
+                    or lbl_low.startswith("parkir")
+                )
+                if current_kgroup is not None and not is_sub_item and current_kgroup["rows"]:
+                    # Start a clean standalone slide without a redundant sub-header
+                    if current_kgroup["heading"] != "":
+                        current_kgroup = {"heading": "", "rows": []}
+                        kolekte_groups.append(current_kgroup)
+                elif current_kgroup is None:
+                    current_kgroup = {"heading": "", "rows": []}
+                    kolekte_groups.append(current_kgroup)
+
+                current_kgroup["rows"].append(row_str)
+            continue
+
+        # Marriage section detection
+        if any(k in low for k in ("pengumuman perkawinan", "pawartos manten")):
+            _flush_gladi()
+            in_marriage = True
+            marriage_sub = txt
+            continue
+
+        if in_marriage:
+            # Sub-headings like "Pengumuman yang pertama :" / "Pawartos kaping sepisan :"
+            if re.match(r"^(?:pengumuman|pawartos)\s+(?:ingkang\s+|yang\s+)?kaping|^(?:pengumuman|pawartos)\s+yang\s+", low):
+                marriage_sub = txt
+                continue
+            # Closing marriage obligation note
+            if any(k in low for k in ("halangan perkawinan", "alangan panampining", "romo paroki")):
+                # Attach to last marriage slide if exists
+                if blocks and blocks[-1]["kind"] == "marriage":
+                    blocks[-1]["body"] = blocks[-1]["body"] + "\n\n" + txt
+                else:
+                    blocks.append({"kind": "text", "title": "", "body": txt})
+                in_marriage = False
+                marriage_sub = ""
+                continue
+            # Check if still a marriage couple entry (contains "dengan" or "kaliyan")
+            if " dengan " in low or " kaliyan " in low:
+                header = marriage_sub.rstrip(":").strip() if marriage_sub else ("Pawartos Manten" if is_jawa else "Pengumuman Perkawinan")
+                blocks.append({"kind": "marriage", "title": header, "body": txt})
+                continue
+            else:
+                in_marriage = False
+                marriage_sub = ""
+
+        # Group "Jadwal Gladi Bersih" multi-line block together
+        if low.startswith("jadwal gladi"):
+            in_gladi = True
+            gladi_lines = [txt]
+            continue
+        if in_gladi:
+            if len(gladi_lines) < 5:
+                gladi_lines.append(txt)
+                if "dimohon untuk hadir" in low or "supados rawuh" in low:
+                    _flush_gladi()
+                continue
+            else:
+                _flush_gladi()
+
+        # Convert Petugas Tata Laksana into a clean 2-column table
+        petugas_blk = _try_parse_petugas_table(txt, is_jawa)
+        if petugas_blk:
+            blocks.append(petugas_blk)
+            continue
+
+        blocks.append({"kind": "text", "title": "", "body": txt})
+
+    _flush_gladi()
+
+    # Append Kolekte slides: 1 slide per distinct Kolekte source so sources never mix
+    k_title = "Kolekte lan Sumbangan" if is_jawa else "Kolekte dan Sumbangan"
+    for grp in kolekte_groups:
+        if not grp["rows"]:
+            continue
+        entry_lines = ([grp["heading"]] if grp["heading"] else []) + grp["rows"]
+        blocks.append({"kind": "kolekte", "title": k_title, "body": "\n".join(entry_lines)})
+
+    return blocks
+
+
+def parse_warta_paroki_docx(file_bytes: bytes) -> List[Dict[str, Any]]:
+    """Parse a Warta Paroki .docx containing one or more Mass sessions."""
+    doc = Document(io.BytesIO(file_bytes))
+    sessions: List[Dict[str, Any]] = []
+    current_title: Optional[str] = None
+    current_lines: List[str] = []
+
+    for p in doc.paragraphs:
+        txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+        if not txt:
+            continue
+        low = txt.lower()
+        # Skip church letterhead
+        if any(k in low for k in ("gereja santo yusup", "jl. k.h", "jawa tengah", "mertoyudan@kas.id")):
+            continue
+        if re.match(r"^(?:warta|pawartos)\s+paroki\b", low):
+            if current_title is not None:
+                sessions.append({
+                    "id": f"session_{len(sessions)}",
+                    "title": current_title,
+                    "blocks": _parse_warta_session_lines(current_title, current_lines),
+                })
+            current_title = txt
+            current_lines = []
+        else:
+            if current_title is None:
+                current_title = "WARTA PAROKI"
+            current_lines.append(txt)
+
+    if current_title is not None:
+        sessions.append({
+            "id": f"session_{len(sessions)}",
+            "title": current_title,
+            "blocks": _parse_warta_session_lines(current_title, current_lines),
+        })
+
+    return sessions
