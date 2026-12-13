@@ -1294,3 +1294,61 @@ textarea {
     border-bottom: 1px solid var(--line);
   }
 }
+
+@media (max-width: 680px) {
+  .topbar {
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 14px;
+  }
+  .brand {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .brand h1 {
+    font-size: 18px;
+  }
+  .topbar-actions {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .filename-input {
+    flex: 1 1 140px;
+    width: auto;
+  }
+  .autosave-status {
+    font-size: 11px;
+  }
+  .rail-section {
+    padding: 14px;
+  }
+  .inline-controls,
+  .editor-row {
+    grid-template-columns: 1fr;
+  }
+  .stage-bar {
+    padding: 8px 12px;
+  }
+  .stage-viewport {
+    padding: 8px;
+  }
+  .editor-form,
+  .list-card {
+    padding: 12px 14px;
+  }
+  .slide-search-wrap {
+    flex: 1 1 100%;
+  }
+  .slide-list {
+    grid-template-columns: 1fr;
+  }
+  .style-strip {
+    gap: 6px;
+  }
+  .r-handle {
+    width: 14px;
+    height: 14px;
+  }
+}

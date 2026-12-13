@@ -715,16 +715,19 @@ function attachPptInteractions(stage, slideObj) {
 
       const onUp = () => {
         el.classList.remove("dragging");
-        window.removeEventListener("mousemove", onMove);
-        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+        window.removeEventListener("pointercancel", onUp);
         scheduleSaveDraft();
       };
 
-      window.addEventListener("mousemove", onMove);
-      window.addEventListener("mouseup", onUp);
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+      window.addEventListener("pointercancel", onUp);
     };
 
-    el.addEventListener("mousedown", (e) => {
+    el.style.touchAction = "none";
+    el.addEventListener("pointerdown", (e) => {
       if (e.target.classList.contains("r-handle")) {
         startDrag(e, "resize", e.target.dataset.dir);
       } else {
