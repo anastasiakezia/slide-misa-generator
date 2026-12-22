@@ -233,6 +233,7 @@ class ExportRequest(BaseModel):
     font_name: str = "Calibri"
     font_sizes: Optional[Dict[str, int]] = None
     template_map: Optional[Dict[str, Optional[int]]] = None
+    theme: Optional[Dict[str, Any]] = None
     filename: str = "Slide_Misa_vMix.pptx"
 
 
@@ -257,6 +258,7 @@ def api_export_pptx(req: ExportRequest):
         font_sizes=req.font_sizes,
         template_pptx_path=use_tpl,
         template_map=tmap,
+        theme=req.theme,
     )
     safe_name = re.sub(r"[^A-Za-z0-9._\- ]+", "", req.filename or "Slide_Misa_vMix.pptx").strip()
     if not safe_name.lower().endswith(".pptx"):

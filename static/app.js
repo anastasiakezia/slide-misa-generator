@@ -1,3 +1,11 @@
+const LITURGICAL_PRESETS = {
+  merah:  { panel: "#171a20", ribbon: "#c8161b", text: "#ffffff", accent: "#f6da8a" },
+  hijau:  { panel: "#141d18", ribbon: "#1b6b3a", text: "#ffffff", accent: "#e6c676" },
+  ungu:   { panel: "#1b1522", ribbon: "#5b2c6f", text: "#ffffff", accent: "#f6da8a" },
+  emas:   { panel: "#1c1a15", ribbon: "#b48628", text: "#ffffff", accent: "#f6da8a" },
+  terang: { panel: "#f7f4ec", ribbon: "#a87c22", text: "#1b1c1e", accent: "#8a5e14" },
+};
+
 const state = {
   misaData: null,
   misaFileName: "",
@@ -5,9 +13,38 @@ const state = {
   wartaFileName: "",
   selectedWartaId: "",
   qris: { qris_1: "", qris_2: "" },
+  bgImageB64: "",
+  bgImageName: "",
   slides: [],
   activeIndex: -1,
 };
+
+function getThemeConfig() {
+  return {
+    panel_hex: ($("optPanelColor")?.value || "#171a20").toUpperCase(),
+    ribbon_hex: ($("optRibbonColor")?.value || "#c8161b").toUpperCase(),
+    text_hex: ($("optTextColor")?.value || "#ffffff").toUpperCase(),
+    accent_hex: ($("optAccentColor")?.value || "#f6da8a").toUpperCase(),
+    text_shadow: Boolean($("optTextShadow")?.checked),
+    bg_image_b64: state.bgImageB64 || "",
+  };
+}
+
+function isLightHex(hex) {
+  const c = (hex || "#171a20").replace("#", "");
+  if (c.length !== 6) return false;
+  const r = parseInt(c.slice(0, 2), 16);
+  const g = parseInt(c.slice(2, 4), 16);
+  const b = parseInt(c.slice(4, 6), 16);
+  return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
+}
+
+function syncThemeLabels() {
+  if ($("panelHexLabel")) $("panelHexLabel").textContent = ($("optPanelColor").value || "#171a20").toUpperCase();
+  if ($("ribbonHexLabel")) $("ribbonHexLabel").textContent = ($("optRibbonColor").value || "#c8161b").toUpperCase();
+  if ($("textHexLabel")) $("textHexLabel").textContent = ($("optTextColor").value || "#ffffff").toUpperCase();
+  if ($("accentHexLabel")) $("accentHexLabel").textContent = ($("optAccentColor").value || "#f6da8a").toUpperCase();
+}
 
 let _saveTimer = null;
 function setSaveStatus(text, isSaving = false) {
@@ -54,6 +91,13 @@ function collectDraftPayload() {
       fontBigTitle: $("fontBigTitle").value,
       fontBodyRight: $("fontBodyRight").value,
       fontBodyLower: $("fontBodyLower").value,
+      panelColor: $("optPanelColor").value,
+      ribbonColor: $("optRibbonColor").value,
+      textColor: $("optTextColor").value,
+      accentColor: $("optAccentColor").value,
+      textShadow: $("optTextShadow").checked,
+      bgImageB64: state.bgImageB64,
+      bgImageName: state.bgImageName,
     },
   };
 }
@@ -131,6 +175,19 @@ async function restoreDraft() {
       if (d.options.fontBigTitle) $("fontBigTitle").value = d.options.fontBigTitle;
       if (d.options.fontBodyRight) $("fontBodyRight").value = d.options.fontBodyRight;
       if (d.options.fontBodyLower) $("fontBodyLower").value = d.options.fontBodyLower;
+      if (d.options.panelColor) $("optPanelColor").value = d.options.panelColor;
+      if (d.options.ribbonColor) $("optRibbonColor").value = d.options.ribbonColor;
+      if (d.options.textColor) $("optTextColor").value = d.options.textColor;
+      if (d.options.accentColor) $("optAccentColor").value = d.options.accentColor;
+      $("optTextShadow").checked = Boolean(d.options.textShadow);
+      if (d.options.bgImageB64) {
+        state.bgImageB64 = d.options.bgImageB64;
+        state.bgImageName = d.options.bgImageName || "Background tersimpan";
+        $("bgImageName").textContent = state.bgImageName;
+        $("bgImageName").classList.add("loaded");
+        $("btnClearBgImage").classList.remove("hidden");
+      }
+      syncThemeLabels();
     }
 
     if (state.misaData) {
@@ -519,18 +576,24 @@ function getDefaultAlign(s) {
   return "left";
 }
 
-function buildKolekteTableHtml(body, fontPx) {
+function buildKolekteTableHtml(body, fontPx, theme) {
+  const th = theme || getThemeConfig();
+  const isLight = isLightHex(th.panel_hex);
   const rows = (body || "").split("\n").map((l) => l.trim()).filter(Boolean);
   const isCurrency = rows.some((l) => l.includes("\t") && (l.split("\t", 2)[1] || "").trim().toLowerCase().startsWith("rp"));
   const valAlign = isCurrency ? "right" : "left";
-  const trs = rows.map((line) => {
+  const rowBgEven = isLight ? "rgba(0,0,0,0.04)" : "rgba(255,255,255,0.04)";
+  const subBg = isLight ? "rgba(184,146,74,0.22)" : "rgba(184,146,74,0.25)";
+  const borderCol = isLight ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.14)";
+  const trs = rows.map((line, i) => {
     if (line.includes("\t")) {
       const [lbl, val] = line.split("\t", 2);
-      return `<tr class="k-row"><td>${escapeHtml(lbl.trim())}</td><td class="k-val" style="text-align:${valAlign};">${escapeHtml((val || "").trim())}</td></tr>`;
+      const bg = i % 2 === 1 ? `background:${rowBgEven};` : "";
+      return `<tr class="k-row" style="${bg}"><td style="color:${th.text_hex};border-color:${borderCol};">${escapeHtml(lbl.trim())}</td><td class="k-val" style="text-align:${valAlign};color:${th.accent_hex};border-color:${borderCol};">${escapeHtml((val || "").trim())}</td></tr>`;
     }
-    return `<tr class="k-sub"><td colspan="2">${escapeHtml(line)}</td></tr>`;
+    return `<tr class="k-sub"><td colspan="2" style="background:${subBg};color:${th.accent_hex};border-color:${borderCol};">${escapeHtml(line)}</td></tr>`;
   }).join("");
-  return `<table class="vmix-kolekte-table" style="font-size:${fontPx}">${trs}</table>`;
+  return `<table class="vmix-kolekte-table" style="font-size:${fontPx};color:${th.text_hex};">${trs}</table>`;
 }
 
 const HANDLES_HTML = ["nw", "n", "ne", "e", "se", "s", "sw", "w"]
@@ -802,32 +865,44 @@ function renderStage() {
     return;
   }
 
+  const th = getThemeConfig();
+  const isLight = isLightHex(th.panel_hex);
+  const shadowCss = th.text_shadow ? "text-shadow:0 2px 6px rgba(0,0,0,0.75);" : "";
+  const panelBgCss = th.bg_image_b64
+    ? `background-image:linear-gradient(${isLight ? "rgba(255,255,255,0.22),rgba(255,255,255,0.22)" : "rgba(0,0,0,0.38),rgba(0,0,0,0.38)"}),url('${th.bg_image_b64}');background-size:cover;background-position:center;`
+    : `background:radial-gradient(circle at 50% 50%, ${th.panel_hex} 0%, ${isLight ? th.panel_hex : "#0d0f13"} 100%);`;
+  const panelStyle = `${panelBgCss}border-top-color:${th.accent_hex};border-bottom-color:${th.accent_hex};`;
+  const ribbonBgCss = `background:linear-gradient(90deg, ${th.ribbon_hex} 0%, ${th.ribbon_hex}ee 52%, ${th.ribbon_hex} 100%);border-left-color:${th.accent_hex};`;
+
   const box = s.box || getDefaultBox(s);
   const rbox = s.ribbon_box || getDefaultRibbonBox(s);
   const sbox = s.sub_box || getDefaultSubBox(s);
   const align = getDefaultAlign(s);
   const valign = getDefaultValign(s);
-  const fmtCss = `${s.bold ? "font-weight:700;" : ""}${s.italic ? "font-style:italic;" : ""}${s.underline ? "text-decoration:underline;" : ""}`;
+  const fmtCss = `${s.bold ? "font-weight:700;" : ""}${s.italic ? "font-style:italic;" : ""}${s.underline ? "text-decoration:underline;" : ""}${shadowCss}`;
   const boxStyle = `left:${box.x}%;top:${box.y}%;width:${box.w}%;height:${box.h}%;text-align:${align};justify-content:${valignToFlex(valign)};${fmtCss}`;
   const rboxStyle = `left:${rbox.x}%;top:${rbox.y}%;width:${rbox.w}%;height:${rbox.h}%;`;
-  const sboxStyle = `left:${sbox.x}%;top:${sbox.y}%;width:${sbox.w}%;height:${sbox.h}%;text-align:${align};`;
+  const sboxStyle = `left:${sbox.x}%;top:${sbox.y}%;width:${sbox.w}%;height:${sbox.h}%;text-align:${align};${shadowCss}`;
   const ribPt = s.ribbon_font_size || fitRibbonPt(s.title, fs.ribbon);
-  const ribbonHtml = `<div class="ppt-ribbon-el" style="${rboxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk edit"><div class="ppt-ribbon-inner ppt-editable" style="font-size:${px(ribPt)}">${escapeHtml(s.title)}</div>${HANDLES_HTML}</div>`;
+  const ribbonHtml = `<div class="ppt-ribbon-el" style="${rboxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk edit"><div class="ppt-ribbon-inner ppt-editable" style="font-size:${px(ribPt)};${ribbonBgCss}${shadowCss}">${escapeHtml(s.title)}</div>${HANDLES_HTML}</div>`;
 
   const makeSubHtml = (txt, isItalic, defaultPt) => {
     if (!txt) return "";
     const sPt = s.sub_font_size || defaultPt;
     const cls = isItalic ? "vmix-subtitle" : "vmix-title-gold";
-    return `<div class="ppt-sub-el" style="${sboxStyle}" title="Tarik untuk geser, tarik sudut untuk besar/kecilkan, klik 2x untuk edit"><div class="${cls} ppt-editable" style="font-size:${px(sPt)};margin:0;">${escapeHtml(txt)}</div>${HANDLES_HTML}</div>`;
+    return `<div class="ppt-sub-el" style="${sboxStyle}" title="Tarik untuk geser, tarik sudut untuk besar/kecilkan, klik 2x untuk edit"><div class="${cls} ppt-editable" style="font-size:${px(sPt)};color:${th.accent_hex};margin:0;">${escapeHtml(txt)}</div>${HANDLES_HTML}</div>`;
   };
+
+  // Apply dynamic accent color to speaker spans inside stage
+  stage.style.setProperty("--stage-accent", th.accent_hex);
 
   if (s.layout === "kolekte_table") {
     const kPt = s.font_size || getKolekteAutoPt(s.body);
     stage.innerHTML = `
-      <div class="vmix-full-panel"></div>
+      <div class="vmix-full-panel" style="${panelStyle}"></div>
       ${makeSubHtml(s.title ? s.title.toUpperCase() : "", false, 50)}
       <div class="ppt-el align-top" style="${boxStyle}" title="Tarik untuk geser, tarik sudut untuk besar/kecilkan tabel">
-        ${buildKolekteTableHtml(s.body, px(kPt))}
+        ${buildKolekteTableHtml(s.body, px(kPt), th)}
         ${HANDLES_HTML}
       </div>
     `;
@@ -839,10 +914,10 @@ function renderStage() {
     const bodyPt = s.font_size || fs.body_right;
     stage.innerHTML = `
       ${ribbonHtml}
-      <div class="vmix-full-panel has-ribbon"></div>
+      <div class="vmix-full-panel has-ribbon" style="${panelStyle}"></div>
       ${makeSubHtml(s.subtitle, true, Math.round(fs.body_right * 0.65))}
       <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
         ${HANDLES_HTML}
       </div>
     `;
@@ -854,19 +929,19 @@ function renderStage() {
     if (s.title && !s.body) {
       const tPt = s.font_size || fs.big_title;
       stage.innerHTML = `
-        <div class="vmix-full-panel"></div>
+        <div class="vmix-full-panel" style="${panelStyle}"></div>
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};text-align:${align};">${escapeHtml(s.title)}</div>
+          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};color:${th.accent_hex};text-align:${align};">${escapeHtml(s.title)}</div>
           ${HANDLES_HTML}
         </div>
       `;
     } else {
       const bodyPt = s.font_size || fs.body_right;
       stage.innerHTML = `
-        <div class="vmix-full-panel"></div>
+        <div class="vmix-full-panel" style="${panelStyle}"></div>
         ${makeSubHtml(s.title, false, Math.round(fs.body_right * 0.85))}
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
           ${HANDLES_HTML}
         </div>
       `;
@@ -879,10 +954,10 @@ function renderStage() {
     const bodyPt = s.font_size || fs.body_right;
     stage.innerHTML = `
       ${ribbonHtml}
-      <div class="vmix-right-panel has-ribbon"></div>
+      <div class="vmix-right-panel has-ribbon" style="${panelStyle}"></div>
       ${makeSubHtml(s.subtitle, true, Math.round(fs.body_right * 0.65))}
       <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
         ${HANDLES_HTML}
       </div>
     `;
@@ -894,19 +969,19 @@ function renderStage() {
     if (s.title && !s.body) {
       const tPt = s.font_size || fs.big_title;
       stage.innerHTML = `
-        <div class="vmix-right-panel"></div>
+        <div class="vmix-right-panel" style="${panelStyle}"></div>
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};text-align:${align};">${escapeHtml(s.title)}</div>
+          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};color:${th.accent_hex};text-align:${align};">${escapeHtml(s.title)}</div>
           ${HANDLES_HTML}
         </div>
       `;
     } else {
       const bodyPt = s.font_size || fs.body_right;
       stage.innerHTML = `
-        <div class="vmix-right-panel"></div>
+        <div class="vmix-right-panel" style="${panelStyle}"></div>
         ${makeSubHtml(s.title, false, Math.round(fs.body_right * 0.85))}
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
           ${HANDLES_HTML}
         </div>
       `;
@@ -919,10 +994,10 @@ function renderStage() {
     const bodyPt = s.font_size || fs.body_right;
     stage.innerHTML = `
       ${ribbonHtml}
-      <div class="vmix-left-panel has-ribbon"></div>
+      <div class="vmix-left-panel has-ribbon" style="${panelStyle}"></div>
       ${makeSubHtml(s.subtitle, true, Math.round(fs.body_right * 0.65))}
       <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
         ${HANDLES_HTML}
       </div>
     `;
@@ -934,19 +1009,19 @@ function renderStage() {
     if (s.title && !s.body) {
       const tPt = s.font_size || fs.big_title;
       stage.innerHTML = `
-        <div class="vmix-left-panel"></div>
+        <div class="vmix-left-panel" style="${panelStyle}"></div>
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};text-align:${align};">${escapeHtml(s.title)}</div>
+          <div class="vmix-title-center ppt-editable" style="font-size:${px(tPt)};color:${th.accent_hex};text-align:${align};">${escapeHtml(s.title)}</div>
           ${HANDLES_HTML}
         </div>
       `;
     } else {
       const bodyPt = s.font_size || fs.body_right;
       stage.innerHTML = `
-        <div class="vmix-left-panel"></div>
+        <div class="vmix-left-panel" style="${panelStyle}"></div>
         ${makeSubHtml(s.title, false, Math.round(fs.body_right * 0.85))}
         <div class="ppt-el" style="${boxStyle}" title="Tarik sudut untuk besar/kecilkan, klik 2x untuk ketik langsung">
-          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
           ${HANDLES_HTML}
         </div>
       `;
@@ -959,9 +1034,9 @@ function renderStage() {
     const bodyPt = s.font_size || fs.body_lower;
     stage.innerHTML = `
       ${ribbonHtml}
-      <div class="vmix-lower-panel has-ribbon"></div>
+      <div class="vmix-lower-panel has-ribbon" style="${panelStyle}"></div>
       <div class="ppt-el" style="${boxStyle}" title="Tarik untuk geser/resize, klik 2x untuk ketik langsung">
-        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+        <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
         ${HANDLES_HTML}
       </div>
     `;
@@ -973,18 +1048,18 @@ function renderStage() {
     if (s.title && !s.body) {
       const tPt = s.font_size || fs.big_title;
       stage.innerHTML = `
-        <div class="vmix-lower-panel"></div>
+        <div class="vmix-lower-panel" style="${panelStyle}"></div>
         <div class="ppt-el" style="${boxStyle}" title="Tarik untuk geser/resize, klik 2x untuk ketik langsung">
-          <div class="vmix-lower-title ppt-editable" style="font-size:${px(tPt)};text-align:${align};">${escapeHtml(s.title)}</div>
+          <div class="vmix-lower-title ppt-editable" style="font-size:${px(tPt)};color:${th.text_hex};text-align:${align};">${escapeHtml(s.title)}</div>
           ${HANDLES_HTML}
         </div>
       `;
     } else {
       const bodyPt = s.font_size || fs.body_lower;
       stage.innerHTML = `
-        <div class="vmix-lower-panel"></div>
+        <div class="vmix-lower-panel" style="${panelStyle}"></div>
         <div class="ppt-el" style="${boxStyle}" title="Tarik untuk geser/resize, klik 2x untuk ketik langsung">
-          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:#fff;">${formatBodyHtml(s.body)}</div>
+          <div class="vmix-body ppt-editable" style="font-size:${px(bodyPt)};color:${th.text_hex};">${formatBodyHtml(s.body)}</div>
           ${HANDLES_HTML}
         </div>
       `;
@@ -1475,6 +1550,7 @@ $("btnExport").addEventListener("click", async () => {
           body_lower: parseInt($("fontBodyLower").value, 10) || 38,
         },
         template_map: getSelectedTemplateMap(),
+        theme: getThemeConfig(),
         filename: $("exportFilename").value.trim() || "Slide_Misa_vMix.pptx",
       }),
     });
@@ -1506,6 +1582,7 @@ $("btnExport").addEventListener("click", async () => {
   "optInsertGreen", "optArdasAwal", "optArdasAkhir", "optIncludeQris",
   "optGreenColor", "optMaxRight", "optMaxLower",
   "optFontName", "fontRibbon", "fontBigTitle", "fontBodyRight", "fontBodyLower",
+  "optPanelColor", "optRibbonColor", "optTextColor", "optAccentColor", "optTextShadow",
   "editLayout", "editTitle", "editSubtitle", "editBody",
 ].forEach((id) => {
   const el = $(id);
@@ -1520,6 +1597,77 @@ $("btnExport").addEventListener("click", async () => {
 ].forEach((id) => {
   const el = $(id);
   if (el) el.addEventListener("click", scheduleSaveDraft);
+});
+
+/* Liturgical Presets, Theme Colors & Custom Background Image */
+document.querySelectorAll(".preset-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const p = LITURGICAL_PRESETS[btn.dataset.preset];
+    if (!p) return;
+    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    $("optPanelColor").value = p.panel;
+    $("optRibbonColor").value = p.ribbon;
+    $("optTextColor").value = p.text;
+    $("optAccentColor").value = p.accent;
+    syncThemeLabels();
+    renderStage();
+    scheduleSaveDraft();
+    showToast(`Tema "${btn.textContent.trim()}" diterapkan.`);
+  });
+});
+
+["optPanelColor", "optRibbonColor", "optTextColor", "optAccentColor", "optTextShadow"].forEach((id) => {
+  $(id).addEventListener("input", () => {
+    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+    syncThemeLabels();
+    renderStage();
+  });
+  $(id).addEventListener("change", () => {
+    syncThemeLabels();
+    renderStage();
+  });
+});
+
+$("fileBgImage").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      // Compress/fit to max 1600x900 JPEG so it stays fast and Vercel-friendly
+      const maxW = 1600;
+      const maxH = 900;
+      const ratio = Math.min(1, maxW / img.width, maxH / img.height);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * ratio);
+      canvas.height = Math.round(img.height * ratio);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      state.bgImageB64 = canvas.toDataURL("image/jpeg", 0.84);
+      state.bgImageName = file.name;
+      $("bgImageName").textContent = file.name;
+      $("bgImageName").classList.add("loaded");
+      $("btnClearBgImage").classList.remove("hidden");
+      renderStage();
+      scheduleSaveDraft();
+      showToast("Gambar background berhasil dipasang.");
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+  e.target.value = "";
+});
+
+$("btnClearBgImage").addEventListener("click", () => {
+  state.bgImageB64 = "";
+  state.bgImageName = "";
+  $("bgImageName").textContent = "Warna solid";
+  $("bgImageName").classList.remove("loaded");
+  $("btnClearBgImage").classList.add("hidden");
+  renderStage();
+  scheduleSaveDraft();
+  showToast("Gambar background dihapus.");
 });
 
 $("btnClearMisa").addEventListener("click", () => {

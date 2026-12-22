@@ -565,6 +565,57 @@ textarea {
   margin-top: 8px;
 }
 
+.preset-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.preset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preset-btn:hover {
+  border-color: var(--ink);
+}
+
+.preset-btn.active {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
+.p-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.theme-color-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.theme-color-grid code {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
 .overlay-note {
   margin: 6px 0 8px;
   font-size: 11.5px;
@@ -838,7 +889,7 @@ textarea {
 }
 
 .vmix-speaker {
-  color: #f6da8a;
+  color: var(--stage-accent, #f6da8a);
   font-weight: 700;
   margin-right: 8px;
 }

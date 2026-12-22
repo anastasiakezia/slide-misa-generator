@@ -9,9 +9,10 @@ from PIL import Image
 from pptx import Presentation
 from pptx.dml.color import RGBColor
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
+from pptx.oxml import parse_xml
 from pptx.util import Inches, Pt
 
-from core.overlay_assets import ensure_overlays
+from core.overlay_assets import ensure_overlays, render_overlay_bytes
 from core.template_pptx import clone_template_slide_decor, delete_slide
 
 SLIDE_W = Inches(13.333)
@@ -36,8 +37,23 @@ def _set_bg(slide, rgb: RGBColor):
     fill.fore_color.rgb = rgb
 
 
-def _add_overlay(slide, png_path: Path):
-    slide.shapes.add_picture(str(png_path), Inches(0), Inches(0), width=SLIDE_W, height=SLIDE_H)
+def _add_overlay(slide, png_source):
+    if isinstance(png_source, (bytes, bytearray)):
+        slide.shapes.add_picture(io.BytesIO(png_source), Inches(0), Inches(0), width=SLIDE_W, height=SLIDE_H)
+    else:
+        slide.shapes.add_picture(str(png_source), Inches(0), Inches(0), width=SLIDE_W, height=SLIDE_H)
+
+
+def _apply_run_shadow(run):
+    """Add a subtle dark drop shadow to a text run for legibility over photo backgrounds."""
+    rPr = run._r.get_or_add_rPr()
+    shdw = parse_xml(
+        '<a:effectLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        '<a:outerShdw blurRad="38100" dist="25400" dir="2700000" algn="tl">'
+        '<a:srgbClr val="000000"><a:alpha val="70000"/></a:srgbClr>'
+        '</a:outerShdw></a:effectLst>'
+    )
+    rPr.append(shdw)
 
 
 def _choose_font_size(text: str, layout: str, default_pt: int) -> int:
@@ -88,6 +104,7 @@ def _add_textbox(
     valign=MSO_ANCHOR.MIDDLE,
     font_name: str = "Calibri",
     line_spacing: float = 1.18,
+    shadow: bool = False,
 ):
     box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
     tf = box.text_frame
@@ -111,6 +128,8 @@ def _add_textbox(
         run.font.italic = italic
         run.font.underline = underline
         run.font.color.rgb = color
+        if shadow:
+            _apply_run_shadow(run)
     return box
 
 
@@ -179,6 +198,9 @@ def _add_kolekte_table(
     body: str,
     font_size: int = 55,
     font_name: str = "Calibri",
+    text_color: RGBColor = WHITE,
+    accent_color: RGBColor = GOLD_LIGHT,
+    is_light_panel: bool = False,
 ):
     """Render Kolekte dan Sumbangan as a bold, large native PowerPoint 2-column table."""
     raw_lines = [ln.strip() for ln in (body or "").split("\n") if ln.strip()]
@@ -198,9 +220,9 @@ def _add_kolekte_table(
     tbl.columns[1].width = Inches(width * (0.36 if is_currency_table else 0.56))
     val_align = PP_ALIGN.RIGHT if is_currency_table else PP_ALIGN.LEFT
 
-    row_bg_a = RGBColor(32, 36, 42)
-    row_bg_b = RGBColor(22, 25, 30)
-    hdr_bg = RGBColor(52, 44, 28)
+    row_bg_a = RGBColor(238, 234, 224) if is_light_panel else RGBColor(32, 36, 42)
+    row_bg_b = RGBColor(248, 245, 238) if is_light_panel else RGBColor(22, 25, 30)
+    hdr_bg = RGBColor(225, 212, 182) if is_light_panel else RGBColor(52, 44, 28)
 
     for r_idx, line in enumerate(raw_lines):
         if "\t" in line:
@@ -209,8 +231,8 @@ def _add_kolekte_table(
             c1 = tbl.cell(r_idx, 1)
             bg_col = row_bg_a if r_idx % 2 == 0 else row_bg_b
             for cell, txt, al, is_bold, col in (
-                (c0, label.strip(), PP_ALIGN.LEFT, False, WHITE),
-                (c1, val.strip(), val_align, True, GOLD_LIGHT),
+                (c0, label.strip(), PP_ALIGN.LEFT, False, text_color),
+                (c1, val.strip(), val_align, True, accent_color),
             ):
                 cell.fill.solid()
                 cell.fill.fore_color.rgb = bg_col
@@ -245,7 +267,7 @@ def _add_kolekte_table(
             run.font.name = font_name
             run.font.size = Pt(max(18, table_pt - 2))
             run.font.bold = True
-            run.font.color.rgb = GOLD_LIGHT
+            run.font.color.rgb = accent_color
 
 
 def _add_dialogue_textbox(
@@ -262,8 +284,11 @@ def _add_dialogue_textbox(
     bold: bool = False,
     italic: bool = False,
     underline: bool = False,
+    text_color: RGBColor = WHITE,
+    accent_color: RGBColor = GOLD_LIGHT,
+    shadow: bool = False,
 ):
-    """Render lines that may contain L/U/I prefixes with bold gold speaker markers."""
+    """Render lines that may contain L/U/I prefixes with bold accent speaker markers."""
     box = slide.shapes.add_textbox(Inches(left), Inches(top), Inches(width), Inches(height))
     tf = box.text_frame
     tf.word_wrap = True
@@ -277,7 +302,6 @@ def _add_dialogue_textbox(
         p.alignment = align
         p.line_spacing = 1.22
 
-        # Detect speaker prefix like "L\t...", "U\t...", "I\t..."
         if "\t" in line:
             prefix, rest = line.split("\t", 1)
             r1 = p.add_run()
@@ -287,7 +311,9 @@ def _add_dialogue_textbox(
             r1.font.bold = True
             r1.font.italic = italic
             r1.font.underline = underline
-            r1.font.color.rgb = GOLD_LIGHT
+            r1.font.color.rgb = accent_color
+            if shadow:
+                _apply_run_shadow(r1)
 
             r2 = p.add_run()
             r2.text = rest.strip()
@@ -296,7 +322,9 @@ def _add_dialogue_textbox(
             r2.font.bold = bold or (prefix.strip().upper() == "U")
             r2.font.italic = italic
             r2.font.underline = underline
-            r2.font.color.rgb = WHITE
+            r2.font.color.rgb = text_color
+            if shadow:
+                _apply_run_shadow(r2)
         else:
             r = p.add_run()
             r.text = line
@@ -305,7 +333,9 @@ def _add_dialogue_textbox(
             r.font.bold = bold
             r.font.italic = italic
             r.font.underline = underline
-            r.font.color.rgb = WHITE
+            r.font.color.rgb = text_color
+            if shadow:
+                _apply_run_shadow(r)
     return box
 
 
@@ -334,6 +364,7 @@ def build_pptx(
     font_sizes: Dict[str, int] | None = None,
     template_pptx_path: Path | None = None,
     template_map: Dict[str, int | None] | None = None,
+    theme: Dict[str, Any] | None = None,
 ) -> bytes:
     """Build a complete .pptx file in memory and return its bytes."""
     overlays = ensure_overlays(assets_dir)
@@ -343,6 +374,35 @@ def build_pptx(
     pt_body_right = int(fs.get("body_right", 40))
     pt_body_lower = int(fs.get("body_lower", 38))
     pt_big_title = int(fs.get("big_title", 68))
+
+    th = theme or {}
+    panel_hex = (th.get("panel_hex") or "#171A20").strip()
+    ribbon_hex = (th.get("ribbon_hex") or "#C8161B").strip()
+    text_hex = (th.get("text_hex") or "#FFFFFF").strip()
+    accent_hex = (th.get("accent_hex") or "#F6DA8A").strip()
+    text_shadow = bool(th.get("text_shadow", False))
+    bg_image_b64 = (th.get("bg_image_b64") or "").strip()
+
+    text_rgb = _hex_to_rgb(text_hex)
+    accent_rgb = _hex_to_rgb(accent_hex)
+    panel_rgb = _hex_to_rgb(panel_hex)
+    is_light_panel = (0.299 * panel_rgb[0] + 0.587 * panel_rgb[1] + 0.114 * panel_rgb[2]) > 150
+
+    custom_bg_im = None
+    if bg_image_b64:
+        try:
+            raw_b64 = bg_image_b64.split(",", 1)[1] if "," in bg_image_b64 else bg_image_b64
+            custom_bg_im = Image.open(io.BytesIO(base64.b64decode(raw_b64))).convert("RGBA")
+        except Exception:
+            custom_bg_im = None
+
+    use_custom_overlay = (
+        custom_bg_im is not None
+        or panel_hex.upper() != "#171A20"
+        or ribbon_hex.upper() != "#C8161B"
+        or accent_hex.upper() != "#F6DA8A"
+    )
+    dynamic_overlay_cache: Dict[str, bytes] = {}
 
     use_tpl = bool(template_pptx_path and template_pptx_path.exists())
     tmap = template_map or {}
@@ -359,12 +419,23 @@ def build_pptx(
         blank_layout = prs.slide_layouts[6]
 
     def _apply_decor(slide, layout_key: str):
-        """Apply Canva template slide if mapped, else built-in overlay PNG."""
+        """Apply Canva template slide if mapped, else dynamic themed or built-in overlay PNG."""
         if use_tpl and layout_key in tmap and tmap[layout_key] is not None:
             idx = int(tmap[layout_key])
             if 0 <= idx < orig_tpl_count:
                 clone_template_slide_decor(prs.slides[idx], slide)
                 return
+        if use_custom_overlay:
+            if layout_key not in dynamic_overlay_cache:
+                dynamic_overlay_cache[layout_key] = render_overlay_bytes(
+                    layout_key,
+                    panel_hex=panel_hex,
+                    ribbon_hex=ribbon_hex,
+                    accent_hex=accent_hex,
+                    bg_image=custom_bg_im,
+                )
+            _add_overlay(slide, dynamic_overlay_cache[layout_key])
+            return
         if layout_key in overlays:
             _add_overlay(slide, overlays[layout_key])
 
@@ -407,10 +478,11 @@ def build_pptx(
                     text=title.upper(),
                     font_size=sub_pt,
                     bold=True,
-                    color=GOLD_LIGHT,
+                    color=accent_rgb,
                     align=_resolve_align(item.get("align"), PP_ALIGN.CENTER),
                     valign=MSO_ANCHOR.MIDDLE,
                     font_name=slide_font,
+                    shadow=text_shadow,
                 )
             bx, by, bw, bh = _resolve_box(item, 0.55, 1.40, 12.23, 5.80)
             _add_kolekte_table(
@@ -422,6 +494,9 @@ def build_pptx(
                 body=body,
                 font_size=custom_pt or 55,
                 font_name=slide_font,
+                text_color=text_rgb,
+                accent_color=accent_rgb,
+                is_light_panel=is_light_panel,
             )
             continue
 
@@ -430,34 +505,21 @@ def build_pptx(
             if title:
                 title_pt = int(item.get("ribbon_font_size") or _fit_ribbon_pt(title, pt_ribbon))
                 rx, ry, rw, rh = _resolve_box_key(item, "ribbon_box", 5.12, 0.38, 3.85, 0.66)
-                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             body_top = 1.32
             if subtitle:
                 sx, sy, sw, sh = _resolve_box_key(item, "sub_box", 5.65, 1.22, 7.30, 0.65)
                 sub_pt = int(item.get("sub_font_size") or max(22, int(pt_body_right * 0.65)))
-                _add_textbox(
-                    slide,
-                    left=sx,
-                    top=sy,
-                    width=sw,
-                    height=sh,
-                    text=subtitle,
-                    font_size=sub_pt,
-                    italic=True,
-                    color=GOLD_LIGHT,
-                    align=_resolve_align(item.get("align"), PP_ALIGN.LEFT),
-                    valign=MSO_ANCHOR.TOP,
-                    font_name=slide_font,
-                )
+                _add_textbox(slide, sx, sy, sw, sh, subtitle, font_size=sub_pt, italic=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.TOP, font_name=slide_font, shadow=text_shadow)
                 body_top = 1.92
             if body:
                 pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                 al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                 bx, by, bw, bh = _resolve_box(item, 5.65, body_top, 7.30, 7.15 - body_top)
                 if "\t" in body:
-                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline)
+                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                 else:
-                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=WHITE, align=al, valign=va, font_name=slide_font, line_spacing=1.20)
+                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.20, shadow=text_shadow)
 
         elif layout == "right_plain":
             _apply_decor(slide, "right_plain")
@@ -466,40 +528,40 @@ def build_pptx(
                 big_pt = custom_pt or (pt_big_title if len(title) <= 18 else max(42, int(pt_big_title * 0.78)))
                 al = _resolve_align(item.get("align"), PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 5.65, 0.5, 7.30, 6.5)
-                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=GOLD_LIGHT, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=accent_rgb, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             else:
                 if title:
-                    _add_textbox(slide, 5.65, 0.42, 7.30, 0.72, title, font_size=max(26, int(pt_body_right * 0.85)), bold=True, color=GOLD_LIGHT, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                    _add_textbox(slide, 5.65, 0.42, 7.30, 0.72, title, font_size=max(26, int(pt_body_right * 0.85)), bold=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
                     body_top = 1.25
                 if body:
                     pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                     al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                     bx, by, bw, bh = _resolve_box(item, 5.65, body_top, 7.30, 7.05 - body_top)
                     if "\t" in body:
-                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al)
+                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                     else:
-                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, color=WHITE, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, line_spacing=1.20)
+                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.20, shadow=text_shadow)
 
         elif layout == "left_ribbon":
             _apply_decor(slide, "left_ribbon")
             if title:
                 title_pt = int(item.get("ribbon_font_size") or _fit_ribbon_pt(title, pt_ribbon))
                 rx, ry, rw, rh = _resolve_box_key(item, "ribbon_box", 0.80, 0.38, 3.85, 0.66)
-                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             body_top = 1.32
             if subtitle:
                 sx, sy, sw, sh = _resolve_box_key(item, "sub_box", 0.55, 1.22, 7.20, 0.65)
                 sub_pt = int(item.get("sub_font_size") or max(22, int(pt_body_right * 0.65)))
-                _add_textbox(slide, sx, sy, sw, sh, subtitle, font_size=sub_pt, italic=True, color=GOLD_LIGHT, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.TOP, font_name=slide_font)
+                _add_textbox(slide, sx, sy, sw, sh, subtitle, font_size=sub_pt, italic=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.TOP, font_name=slide_font, shadow=text_shadow)
                 body_top = 1.92
             if body:
                 pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                 al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                 bx, by, bw, bh = _resolve_box(item, 0.55, body_top, 7.20, 7.15 - body_top)
                 if "\t" in body:
-                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline)
+                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                 else:
-                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=WHITE, align=al, valign=va, font_name=slide_font, line_spacing=1.20)
+                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.20, shadow=text_shadow)
 
         elif layout == "left_plain":
             _apply_decor(slide, "left_plain")
@@ -508,36 +570,36 @@ def build_pptx(
                 big_pt = custom_pt or (pt_big_title if len(title) <= 18 else max(42, int(pt_big_title * 0.78)))
                 al = _resolve_align(item.get("align"), PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 0.55, 0.5, 7.20, 6.5)
-                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=GOLD_LIGHT, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=accent_rgb, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             else:
                 if title:
                     sx, sy, sw, sh = _resolve_box_key(item, "sub_box", 0.55, 0.42, 7.20, 0.72)
                     sub_pt = int(item.get("sub_font_size") or max(26, int(pt_body_right * 0.85)))
-                    _add_textbox(slide, sx, sy, sw, sh, title, font_size=sub_pt, bold=True, color=GOLD_LIGHT, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                    _add_textbox(slide, sx, sy, sw, sh, title, font_size=sub_pt, bold=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
                     body_top = 1.25
                 if body:
                     pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                     al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                     bx, by, bw, bh = _resolve_box(item, 0.55, body_top, 7.20, 7.05 - body_top)
                     if "\t" in body:
-                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al)
+                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                     else:
-                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, color=WHITE, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, line_spacing=1.20)
+                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.20, shadow=text_shadow)
 
         elif layout == "lower_ribbon":
             _apply_decor(slide, "lower_ribbon")
             if title:
                 title_pt = int(item.get("ribbon_font_size") or _fit_ribbon_pt(title, pt_ribbon))
                 rx, ry, rw, rh = _resolve_box_key(item, "ribbon_box", 0.80, 4.76, 3.90, 0.66)
-                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             if body:
                 pt = custom_pt or _choose_font_size(body, layout, pt_body_lower)
                 al = _resolve_align(item.get("align"), PP_ALIGN.LEFT if "\t" in body else PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 0.80, 5.52, 11.75, 1.80)
                 if "\t" in body:
-                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline)
+                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                 else:
-                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=WHITE, align=al, valign=va, font_name=slide_font, line_spacing=1.15)
+                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.15, shadow=text_shadow)
 
         elif layout == "lower_plain":
             _apply_decor(slide, "lower_plain")
@@ -545,33 +607,33 @@ def build_pptx(
                 big_pt = custom_pt or (pt_big_title if len(title) <= 20 else max(44, int(pt_big_title * 0.78)))
                 al = _resolve_align(item.get("align"), PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 0.60, 5.20, 12.13, 2.12)
-                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=WHITE, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=text_rgb, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             elif body:
                 pt = custom_pt or _choose_font_size(body, layout, pt_body_lower)
                 al = _resolve_align(item.get("align"), PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 0.70, 5.20, 11.93, 2.12)
-                _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=WHITE, align=al, valign=va, font_name=slide_font, line_spacing=1.18)
+                _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.18, shadow=text_shadow)
 
         elif layout == "full_ribbon":
             _apply_decor(slide, "full_ribbon")
             if title:
                 title_pt = int(item.get("ribbon_font_size") or _fit_ribbon_pt(title, pt_ribbon))
                 rx, ry, rw, rh = _resolve_box_key(item, "ribbon_box", 0.80, 0.38, 3.95, 0.66)
-                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, rx, ry, rw, rh, title.upper(), font_size=title_pt, bold=True, color=WHITE, align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             body_top = 1.32
             if subtitle:
                 sx, sy, sw, sh = _resolve_box_key(item, "sub_box", 0.70, 1.24, 11.93, 0.62)
                 sub_pt = int(item.get("sub_font_size") or max(24, int(pt_body_right * 0.68)))
-                _add_textbox(slide, sx, sy, sw, sh, subtitle, font_size=sub_pt, italic=True, color=GOLD_LIGHT, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.TOP, font_name=slide_font)
+                _add_textbox(slide, sx, sy, sw, sh, subtitle, font_size=sub_pt, italic=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.TOP, font_name=slide_font, shadow=text_shadow)
                 body_top = 1.92
             if body:
                 pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                 al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                 bx, by, bw, bh = _resolve_box(item, 0.70, body_top, 11.93, 7.10 - body_top)
                 if "\t" in body:
-                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline)
+                    _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                 else:
-                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=WHITE, align=al, valign=va, font_name=slide_font, line_spacing=1.22)
+                    _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.22, shadow=text_shadow)
 
         elif layout == "full_plain":
             _apply_decor(slide, "full_plain")
@@ -580,33 +642,32 @@ def build_pptx(
                 big_pt = custom_pt or (pt_big_title if len(title) <= 20 else max(46, int(pt_big_title * 0.80)))
                 al = _resolve_align(item.get("align"), PP_ALIGN.CENTER)
                 bx, by, bw, bh = _resolve_box(item, 0.70, 0.50, 11.93, 6.50)
-                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=GOLD_LIGHT, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                _add_textbox(slide, bx, by, bw, bh, title.upper(), font_size=big_pt, bold=True, color=accent_rgb, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
             else:
                 if title:
                     sx, sy, sw, sh = _resolve_box_key(item, "sub_box", 0.70, 0.40, 11.93, 0.72)
                     sub_pt = int(item.get("sub_font_size") or max(28, int(pt_body_right * 0.85)))
-                    _add_textbox(slide, sx, sy, sw, sh, title, font_size=sub_pt, bold=True, color=GOLD_LIGHT, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font)
+                    _add_textbox(slide, sx, sy, sw, sh, title, font_size=sub_pt, bold=True, color=accent_rgb, align=_resolve_align(item.get("align"), PP_ALIGN.LEFT), valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, shadow=text_shadow)
                     body_top = 1.24
                 if body:
                     pt = custom_pt or _choose_font_size(body, layout, pt_body_right)
                     al = _resolve_align(item.get("align"), PP_ALIGN.LEFT)
                     bx, by, bw, bh = _resolve_box(item, 0.70, body_top, 11.93, 7.05 - body_top)
                     if "\t" in body:
-                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al)
+                        _add_dialogue_textbox(slide, bx, by, bw, bh, body, font_size=pt, font_name=slide_font, align=al, valign=va, bold=is_bold, italic=is_italic, underline=is_underline, text_color=text_rgb, accent_color=accent_rgb, shadow=text_shadow)
                     else:
-                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, color=WHITE, align=al, valign=MSO_ANCHOR.MIDDLE, font_name=slide_font, line_spacing=1.22)
+                        _add_textbox(slide, bx, by, bw, bh, body, font_size=pt, bold=is_bold, italic=is_italic, underline=is_underline, color=text_rgb, align=al, valign=va, font_name=slide_font, line_spacing=1.22, shadow=text_shadow)
 
         elif layout == "notasi":
-            # Full 16:9 crisp white slide with gold top/bottom bars so notasi angka is maximally legible
             from pptx.enum.shapes import MSO_SHAPE
             _set_bg(slide, WHITE)
             top_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(0), SLIDE_W, Inches(0.11))
             top_bar.fill.solid()
-            top_bar.fill.fore_color.rgb = GOLD_LIGHT
+            top_bar.fill.fore_color.rgb = accent_rgb
             top_bar.line.fill.background()
             bot_bar = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(0), Inches(7.39), SLIDE_W, Inches(0.11))
             bot_bar.fill.solid()
-            bot_bar.fill.fore_color.rgb = GOLD_LIGHT
+            bot_bar.fill.fore_color.rgb = accent_rgb
             bot_bar.line.fill.background()
 
             bx, by, bw, bh = _resolve_box(item, 0.55, 0.50, 12.23, 6.50)
