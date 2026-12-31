@@ -374,6 +374,41 @@ function renderWartaDropdown() {
   $("wartaSessionWrap").classList.remove("hidden");
 }
 
+/* Drag & Drop support for all file drop zones */
+["dragover", "drop"].forEach((evName) => {
+  window.addEventListener(evName, (e) => e.preventDefault());
+});
+
+document.querySelectorAll(".file-drop[data-drop-for]").forEach((zone) => {
+  const inputId = zone.dataset.dropFor;
+  const inputEl = $(inputId);
+  if (!inputEl) return;
+
+  zone.addEventListener("dragenter", (e) => {
+    e.preventDefault();
+    zone.classList.add("drag-over");
+  });
+  zone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    zone.classList.add("drag-over");
+  });
+  zone.addEventListener("dragleave", (e) => {
+    if (!zone.contains(e.relatedTarget)) {
+      zone.classList.remove("drag-over");
+    }
+  });
+  zone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    zone.classList.remove("drag-over");
+    const files = e.dataTransfer?.files;
+    if (!files || !files.length) return;
+    const dt = new DataTransfer();
+    dt.items.add(files[0]);
+    inputEl.files = dt.files;
+    inputEl.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+});
+
 /* Upload Teks Misa .docx */
 $("fileMisa").addEventListener("change", async (e) => {
   const file = e.target.files[0];

@@ -316,6 +316,12 @@ body {
   border-color: var(--ink);
 }
 
+.file-drop.drag-over {
+  border-color: var(--accent);
+  border-style: dashed;
+  background: #fdf6f6;
+}
+
 .file-drop input[type="file"] {
   display: none;
 }

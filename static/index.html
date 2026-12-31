@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=22" />
+  <link rel="stylesheet" href="/static/styles.css?v=24" />
 </head>
 <body>
   <header class="topbar">
@@ -36,10 +36,10 @@
 
         <div class="upload-group">
           <div class="file-row">
-            <label class="file-drop" for="fileMisa">
+            <label class="file-drop" for="fileMisa" data-drop-for="fileMisa">
               <span class="file-label">Teks Misa (.docx)</span>
-              <span id="misaFileName" class="file-status">Belum dipilih</span>
-              <input type="file" id="fileMisa" accept=".docx" />
+              <span id="misaFileName" class="file-status">Klik / tarik file ke sini</span>
+              <input type="file" id="fileMisa" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
             </label>
             <button type="button" id="btnClearMisa" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Teks Misa">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
@@ -50,10 +50,10 @@
 
         <div class="upload-group">
           <div class="file-row">
-            <label class="file-drop" for="fileWarta">
+            <label class="file-drop" for="fileWarta" data-drop-for="fileWarta">
               <span class="file-label">Warta Paroki (.docx) <small>(opsional)</small></span>
-              <span id="wartaFileName" class="file-status">Belum dipilih</span>
-              <input type="file" id="fileWarta" accept=".docx" />
+              <span id="wartaFileName" class="file-status">Klik / tarik file ke sini</span>
+              <input type="file" id="fileWarta" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
             </label>
             <button type="button" id="btnClearWarta" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Warta Paroki">
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
@@ -208,7 +208,7 @@
             <span>Bayangan teks (jelas di atas foto background)</span>
           </label>
           <div class="file-row" style="margin-top:8px;">
-            <label class="file-drop" for="fileBgImage">
+            <label class="file-drop" for="fileBgImage" data-drop-for="fileBgImage">
               <span class="file-label">Gambar Background <small>(opsional)</small></span>
               <span id="bgImageName" class="file-status">Warna solid</span>
               <input type="file" id="fileBgImage" accept="image/*" />
@@ -260,10 +260,10 @@
         <details class="qris-box" style="margin-top:8px;">
           <summary>Template Canva (.pptx)</summary>
           <p class="overlay-note">Upload file <strong>.pptx</strong> hasil download dari Canva. Program otomatis mendeteksi slide desainnya dan memakai background/grafis dari template tersebut.</p>
-          <label class="file-drop" for="fileTemplatePptx" style="margin-bottom:8px;">
+          <label class="file-drop" for="fileTemplatePptx" data-drop-for="fileTemplatePptx" style="margin-bottom:8px;">
             <span class="file-label">Template Canva (.pptx)</span>
             <span id="tplFileName" class="file-status">Default bawaan</span>
-            <input type="file" id="fileTemplatePptx" accept=".pptx" />
+            <input type="file" id="fileTemplatePptx" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" />
           </label>
           <div id="tplMappingWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
             <label class="ctrl-item"><span>Full + Pita (Bacaan 1/2/Injil)</span><select id="mapFullRibbon"></select></label>
@@ -436,6 +436,6 @@
   </footer>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script src="/static/app.js?v=23"></script>
+  <script src="/static/app.js?v=24"></script>
 </body>
 </html>

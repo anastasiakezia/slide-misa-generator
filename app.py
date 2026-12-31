@@ -112,7 +112,10 @@ def delete_qris(slot: int):
 
 @app.post("/api/parse-misa")
 async def api_parse_misa(file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".docx"):
+    fname = (file.filename or "").lower()
+    if fname.endswith(".doc"):
+        raise HTTPException(status_code=400, detail="File masih format Word lama (.doc). Buka di Word lalu Save As sebagai .docx dulu ya.")
+    if not fname.endswith(".docx"):
         raise HTTPException(status_code=400, detail="Mohon upload file Word (.docx)")
     raw = await file.read()
     try:
@@ -124,7 +127,10 @@ async def api_parse_misa(file: UploadFile = File(...)):
 
 @app.post("/api/parse-warta")
 async def api_parse_warta(file: UploadFile = File(...)):
-    if not file.filename or not file.filename.lower().endswith(".docx"):
+    fname = (file.filename or "").lower()
+    if fname.endswith(".doc"):
+        raise HTTPException(status_code=400, detail="File masih format Word lama (.doc). Buka di Word lalu Save As sebagai .docx dulu ya.")
+    if not fname.endswith(".docx"):
         raise HTTPException(status_code=400, detail="Mohon upload file Word (.docx)")
     raw = await file.read()
     try:
