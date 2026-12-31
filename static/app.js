@@ -1,9 +1,9 @@
 const LITURGICAL_PRESETS = {
-  merah:  { panel: "#171a20", ribbon: "#c8161b", text: "#ffffff", accent: "#f6da8a" },
-  hijau:  { panel: "#141d18", ribbon: "#1b6b3a", text: "#ffffff", accent: "#e6c676" },
-  ungu:   { panel: "#1b1522", ribbon: "#5b2c6f", text: "#ffffff", accent: "#f6da8a" },
-  emas:   { panel: "#1c1a15", ribbon: "#b48628", text: "#ffffff", accent: "#f6da8a" },
-  terang: { panel: "#f7f4ec", ribbon: "#a87c22", text: "#1b1c1e", accent: "#8a5e14" },
+  merah:  { panel: "#1c1e24", ribbon: "#c8161b", text: "#ffffff", accent: "#f6da8a" },
+  hijau:  { panel: "#0d3b22", ribbon: "#c48814", text: "#ffffff", accent: "#f6da8a" },
+  ungu:   { panel: "#2d1142", ribbon: "#b82468", text: "#ffffff", accent: "#f6da8a" },
+  emas:   { panel: "#3d2b0b", ribbon: "#b81d24", text: "#ffffff", accent: "#ffe89e" },
+  terang: { panel: "#f7f4ec", ribbon: "#9e1b1b", text: "#1b1c1e", accent: "#8a5e14" },
 };
 
 const state = {
@@ -39,11 +39,37 @@ function isLightHex(hex) {
   return (0.299 * r + 0.587 * g + 0.114 * b) > 150;
 }
 
+function shadeHex(hex, factor) {
+  const c = (hex || "#171a20").replace("#", "");
+  if (c.length !== 6) return "#0d0f13";
+  let r = parseInt(c.slice(0, 2), 16);
+  let g = parseInt(c.slice(2, 4), 16);
+  let b = parseInt(c.slice(4, 6), 16);
+  if (factor >= 1) {
+    const t = Math.min(1, factor - 1);
+    r = Math.round(r + (255 - r) * t);
+    g = Math.round(g + (255 - g) * t);
+    b = Math.round(b + (255 - b) * t);
+  } else {
+    r = Math.max(0, Math.round(r * factor));
+    g = Math.max(0, Math.round(g * factor));
+    b = Math.max(0, Math.round(b * factor));
+  }
+  return "#" + [r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("");
+}
+
 function syncThemeLabels() {
-  if ($("panelHexLabel")) $("panelHexLabel").textContent = ($("optPanelColor").value || "#171a20").toUpperCase();
+  if ($("panelHexLabel")) $("panelHexLabel").textContent = ($("optPanelColor").value || "#1c1e24").toUpperCase();
   if ($("ribbonHexLabel")) $("ribbonHexLabel").textContent = ($("optRibbonColor").value || "#c8161b").toUpperCase();
   if ($("textHexLabel")) $("textHexLabel").textContent = ($("optTextColor").value || "#ffffff").toUpperCase();
   if ($("accentHexLabel")) $("accentHexLabel").textContent = ($("optAccentColor").value || "#f6da8a").toUpperCase();
+  document.querySelectorAll(".swatch-row").forEach((row) => {
+    const inp = $(row.dataset.target);
+    const cur = (inp?.value || "").toLowerCase();
+    row.querySelectorAll(".swatch").forEach((sw) => {
+      sw.classList.toggle("active", (sw.dataset.color || "").toLowerCase() === cur);
+    });
+  });
 }
 
 let _saveTimer = null;
@@ -328,6 +354,8 @@ function renderMisaSummary(d) {
   if (d.bait_pengantar_injil?.ulangan_image) badges.push("Notasi Alleluya");
   if (d.bacaan_injil?.body) badges.push("Injil");
   if (d.anamnesis_code) badges.push(`Anamnesis ${d.anamnesis_code}`);
+  if (d.is_booklet) badges.push("Format Booklet");
+  if (d.ritus_khusus?.length) badges.push(`Ritus Khusus (${d.ritus_khusus.length})`);
   parts.push(`Terdeteksi: ${badges.join(", ") || "Struktur dasar"}`);
   $("misaSummary").innerHTML = parts.join("<br/>");
   $("misaSummary").classList.remove("hidden");
@@ -868,11 +896,15 @@ function renderStage() {
   const th = getThemeConfig();
   const isLight = isLightHex(th.panel_hex);
   const shadowCss = th.text_shadow ? "text-shadow:0 2px 6px rgba(0,0,0,0.75);" : "";
+  const panelCenter = isLight ? shadeHex(th.panel_hex, 1.06) : shadeHex(th.panel_hex, 1.15);
+  const panelEdge = isLight ? shadeHex(th.panel_hex, 0.90) : shadeHex(th.panel_hex, 0.55);
   const panelBgCss = th.bg_image_b64
     ? `background-image:linear-gradient(${isLight ? "rgba(255,255,255,0.22),rgba(255,255,255,0.22)" : "rgba(0,0,0,0.38),rgba(0,0,0,0.38)"}),url('${th.bg_image_b64}');background-size:cover;background-position:center;`
-    : `background:radial-gradient(circle at 50% 50%, ${th.panel_hex} 0%, ${isLight ? th.panel_hex : "#0d0f13"} 100%);`;
+    : `background:radial-gradient(circle at 50% 50%, ${panelCenter} 0%, ${panelEdge} 100%);`;
   const panelStyle = `${panelBgCss}border-top-color:${th.accent_hex};border-bottom-color:${th.accent_hex};`;
-  const ribbonBgCss = `background:linear-gradient(90deg, ${th.ribbon_hex} 0%, ${th.ribbon_hex}ee 52%, ${th.ribbon_hex} 100%);border-left-color:${th.accent_hex};`;
+  const ribLight = shadeHex(th.ribbon_hex, 1.28);
+  const ribDark = shadeHex(th.ribbon_hex, 0.78);
+  const ribbonBgCss = `background:linear-gradient(90deg, ${ribDark} 0%, ${th.ribbon_hex} 35%, ${ribLight} 55%, ${th.ribbon_hex} 75%, ${ribDark} 100%);border-left-color:${th.accent_hex};`;
 
   const box = s.box || getDefaultBox(s);
   const rbox = s.ribbon_box || getDefaultRibbonBox(s);
@@ -1613,6 +1645,20 @@ document.querySelectorAll(".preset-btn").forEach((btn) => {
     renderStage();
     scheduleSaveDraft();
     showToast(`Tema "${btn.textContent.trim()}" diterapkan.`);
+  });
+});
+
+/* Clickable Color Swatches */
+document.querySelectorAll(".swatch-row .swatch").forEach((sw) => {
+  sw.addEventListener("click", () => {
+    const targetId = sw.closest(".swatch-row")?.dataset.target;
+    const inp = targetId ? $(targetId) : null;
+    if (!inp) return;
+    inp.value = sw.dataset.color;
+    document.querySelectorAll(".preset-btn").forEach((b) => b.classList.remove("active"));
+    syncThemeLabels();
+    renderStage();
+    scheduleSaveDraft();
   });
 });
 

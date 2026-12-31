@@ -290,8 +290,62 @@ def assemble_deck(
         # 19. DOA SESUDAH KOMUNI
         add_section("Doa Sesudah Komuni", [_slide("Doa Sesudah Komuni", "lower_plain", title="DOA SESUDAH KOMUNI")])
 
+        # 19B. RITUS KHUSUS BOOKLET (mis. Pujian Sakramen Mahakudus / Jumat Pertama / Adorasi)
+        ritus_khusus = misa.get("ritus_khusus") or []
+        for rk in ritus_khusus:
+            kind = rk.get("kind", "")
+            rk_title = rk.get("title", "Ritus Khusus")
+            if kind == "cue":
+                add_section(rk_title, [_slide(rk_title, "lower_plain", title=rk_title)])
+            elif kind == "dialogue":
+                d_slides: List[Dict[str, Any]] = []
+                full_limit = max(240, int(max_chars_right * 1.35))
+                buf_lines: List[str] = []
+                for ln in rk.get("lines", []):
+                    # Split long speaker paragraphs smartly while keeping speaker prefix on the first chunk
+                    if len(ln) > full_limit:
+                        if buf_lines:
+                            d_slides.append(_slide(rk_title, "full_ribbon" if not d_slides else "full_plain", title=rk_title if not d_slides else "", body="\n\n".join(buf_lines)))
+                            buf_lines = []
+                        prefix = ""
+                        content = ln
+                        if "\t" in ln:
+                            prefix, content = ln.split("\t", 1)
+                            prefix = prefix + "\t"
+                        chunks = split_text_smart(content, max_chars=full_limit, min_chars=90)
+                        for ci, ch in enumerate(chunks):
+                            d_slides.append(_slide(rk_title, "full_ribbon" if not d_slides else "full_plain", title=rk_title if not d_slides else "", body=(prefix + ch) if ci == 0 else ch))
+                    else:
+                        candidate = "\n\n".join(buf_lines + [ln])
+                        if buf_lines and len(candidate) > full_limit:
+                            d_slides.append(_slide(rk_title, "full_ribbon" if not d_slides else "full_plain", title=rk_title if not d_slides else "", body="\n\n".join(buf_lines)))
+                            buf_lines = [ln]
+                        else:
+                            buf_lines.append(ln)
+                if buf_lines:
+                    d_slides.append(_slide(rk_title, "full_ribbon" if not d_slides else "full_plain", title=rk_title if not d_slides else "", body="\n\n".join(buf_lines)))
+                add_section(rk_title, d_slides)
+            elif kind == "dialogue_lower":
+                lines = rk.get("lines", [])
+                if lines:
+                    add_section(rk_title, [_slide(rk_title, "lower_ribbon", title=rk_title, body="\n".join(lines))])
+            elif kind == "song":
+                s_slides: List[Dict[str, Any]] = []
+                for stanza in rk.get("stanzas", []):
+                    for ch in split_text_smart(stanza, max_chars=max_chars_lower, min_chars=65):
+                        s_slides.append(_slide(rk_title, "lower_ribbon", title=rk_title, body=ch))
+                add_section(rk_title, s_slides)
+            elif kind == "notasi":
+                n_slides: List[Dict[str, Any]] = []
+                for img_uri in rk.get("images", []):
+                    n_slides.append(_slide(rk_title, "notasi", title=rk_title, image_b64=img_uri))
+                if not n_slides and rk.get("lines"):
+                    for ln in rk["lines"]:
+                        n_slides.append(_slide(rk_title, "lower_ribbon", title=rk_title, body=ln))
+                add_section(rk_title, n_slides)
+
         # 20. DOA ARDAS (Penutup - Full 1 Slide)
-        if include_doa_ardas_akhir:
+        if include_doa_ardas_akhir and not ritus_khusus:
             full_limit = max(260, int(max_chars_right * 1.45))
             ardas_chunks = split_text_smart(DOA_ARDAS_KAS_IX, max_chars=full_limit, min_chars=120)
             ardas_end_slides = [
@@ -319,9 +373,11 @@ def assemble_deck(
                     w_slides.append(_slide("Warta Paroki", "full_plain", title=b_title, body=ch))
         add_section("Warta Paroki", w_slides)
 
-    # 22. BERKAT DAN PENGUTUSAN
+    # 22. BERKAT DAN PENGUTUSAN (skip if Booklet already ended with Berkat Sakramen Mahakudus)
     if misa:
-        add_section("Berkat dan Pengutusan", [_slide("Berkat dan Pengutusan", "lower_plain", title="BERKAT DAN PENGUTUSAN")])
+        has_special_ending = any(rk.get("title") in ("BERKAT SAKRAMEN MAHAKUDUS", "DOA TERPUJILAH ALLAH") for rk in (misa.get("ritus_khusus") or []))
+        if not has_special_ending or misa.get("has_berkat_pengutusan"):
+            add_section("Berkat dan Pengutusan", [_slide("Berkat dan Pengutusan", "lower_plain", title="BERKAT DAN PENGUTUSAN")])
 
     # 23. LAGU PENUTUP (pasted lyrics)
     penutup = songs.get("penutup") or {}

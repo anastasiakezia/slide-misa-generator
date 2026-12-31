@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20" />
+  <link rel="stylesheet" href="/static/styles.css?v=22" />
 </head>
 <body>
   <header class="topbar">
@@ -152,22 +152,56 @@
             <button type="button" class="preset-btn" data-preset="terang"><span class="p-dot" style="background:#f4efe2;border:1px solid #b8924a"></span>Putih Terang</button>
           </div>
           <div class="theme-color-grid">
-            <label class="ctrl-item">
+            <div class="ctrl-item">
               <span>Background Panel</span>
-              <div class="color-row"><input type="color" id="optPanelColor" value="#171a20" /><code id="panelHexLabel">#171A20</code></div>
-            </label>
-            <label class="ctrl-item">
+              <div class="color-row"><input type="color" id="optPanelColor" value="#1c1e24" /><code id="panelHexLabel">#1C1E24</code></div>
+              <div class="swatch-row" data-target="optPanelColor">
+                <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam Arang"></button>
+                <button type="button" class="swatch" data-color="#0d3b22" style="background:#0d3b22" title="Hijau Liturgi"></button>
+                <button type="button" class="swatch" data-color="#2d1142" style="background:#2d1142" title="Ungu Liturgi"></button>
+                <button type="button" class="swatch" data-color="#3d2b0b" style="background:#3d2b0b" title="Emas Gelap"></button>
+                <button type="button" class="swatch" data-color="#102a4c" style="background:#102a4c" title="Biru Maria"></button>
+                <button type="button" class="swatch" data-color="#3b1014" style="background:#3b1014" title="Marun Gelap"></button>
+                <button type="button" class="swatch" data-color="#f7f4ec" style="background:#f7f4ec" title="Putih Krem"></button>
+              </div>
+            </div>
+            <div class="ctrl-item">
               <span>Pita Judul</span>
               <div class="color-row"><input type="color" id="optRibbonColor" value="#c8161b" /><code id="ribbonHexLabel">#C8161B</code></div>
-            </label>
-            <label class="ctrl-item">
+              <div class="swatch-row" data-target="optRibbonColor">
+                <button type="button" class="swatch" data-color="#c8161b" style="background:#c8161b" title="Merah"></button>
+                <button type="button" class="swatch" data-color="#c48814" style="background:#c48814" title="Emas"></button>
+                <button type="button" class="swatch" data-color="#1e7e45" style="background:#1e7e45" title="Hijau"></button>
+                <button type="button" class="swatch" data-color="#6f3296" style="background:#6f3296" title="Ungu"></button>
+                <button type="button" class="swatch" data-color="#b82468" style="background:#b82468" title="Rose Gaudete"></button>
+                <button type="button" class="swatch" data-color="#1d4e89" style="background:#1d4e89" title="Biru"></button>
+                <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam"></button>
+              </div>
+            </div>
+            <div class="ctrl-item">
               <span>Teks Utama</span>
               <div class="color-row"><input type="color" id="optTextColor" value="#ffffff" /><code id="textHexLabel">#FFFFFF</code></div>
-            </label>
-            <label class="ctrl-item">
+              <div class="swatch-row" data-target="optTextColor">
+                <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
+                <button type="button" class="swatch" data-color="#fff8e1" style="background:#fff8e1" title="Krem Terang"></button>
+                <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas Muda"></button>
+                <button type="button" class="swatch" data-color="#1b1c1e" style="background:#1b1c1e" title="Hitam"></button>
+                <button type="button" class="swatch" data-color="#2b3440" style="background:#2b3440" title="Abu Gelap"></button>
+                <button type="button" class="swatch" data-color="#0f2942" style="background:#0f2942" title="Biru Tua"></button>
+              </div>
+            </div>
+            <div class="ctrl-item">
               <span>Teks Aksen / Judul</span>
               <div class="color-row"><input type="color" id="optAccentColor" value="#f6da8a" /><code id="accentHexLabel">#F6DA8A</code></div>
-            </label>
+              <div class="swatch-row" data-target="optAccentColor">
+                <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas"></button>
+                <button type="button" class="swatch" data-color="#ffe066" style="background:#ffe066" title="Kuning Cerah"></button>
+                <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
+                <button type="button" class="swatch" data-color="#7ce0a3" style="background:#7ce0a3" title="Hijau Muda"></button>
+                <button type="button" class="swatch" data-color="#8a5e14" style="background:#8a5e14" title="Emas Tua"></button>
+                <button type="button" class="swatch" data-color="#9e1b1b" style="background:#9e1b1b" title="Marun"></button>
+              </div>
+            </div>
           </div>
           <label class="check-row" style="margin-top:8px;">
             <input type="checkbox" id="optTextShadow" />
@@ -402,6 +436,6 @@
   </footer>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script src="/static/app.js?v=20"></script>
+  <script src="/static/app.js?v=23"></script>
 </body>
 </html>

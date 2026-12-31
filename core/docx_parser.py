@@ -12,6 +12,21 @@ from core.text_splitter import clean_liturgical_text
 
 BLIP_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}blip"
 EMBED_ATTR = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed"
+W_TXBX = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}txbxContent"
+W_P = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}p"
+W_T = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t"
+
+
+def _extract_textbox_lines(doc: Document) -> List[str]:
+    """Extract text lines inside Word shapes/textboxes (common on Booklet cover pages)."""
+    lines: List[str] = []
+    for txbx in doc.element.body.iter(W_TXBX):
+        for p in txbx.iter(W_P):
+            txt = "".join(t.text or "" for t in p.iter(W_T))
+            txt = re.sub(r"[ \t]+", " ", txt.replace("\xa0", " ")).strip()
+            if txt:
+                lines.append(txt)
+    return lines
 
 
 def _extract_paragraph_images(paragraph, doc: Document) -> List[Tuple[str, int, int]]:
@@ -26,7 +41,6 @@ def _extract_paragraph_images(paragraph, doc: Document) -> List[Tuple[str, int, 
         try:
             with Image.open(io.BytesIO(blob)) as im:
                 w, h = im.size
-                # Convert to clean PNG data URI
                 out = io.BytesIO()
                 im.convert("RGBA").save(out, format="PNG")
                 b64 = base64.b64encode(out.getvalue()).decode("ascii")
@@ -37,8 +51,21 @@ def _extract_paragraph_images(paragraph, doc: Document) -> List[Tuple[str, int, 
 
 
 def _is_notasi_image(w: int, h: int) -> bool:
-    """Distinguish music notation strips from small header icons/logos."""
+    """Distinguish horizontal music notation strips from small header icons or cover portraits."""
     return w >= 220 and h >= 45 and (w / max(1, h)) >= 1.4
+
+
+def _is_any_content_image(w: int, h: int) -> bool:
+    """Accept larger images (including tall notasi pages like Doa Terpujilah Allah)."""
+    return w >= 180 and h >= 80
+
+
+def _format_speaker_line(txt: str) -> str:
+    """Normalize 'I  Text' or 'U  Text' into 'I\\tText' for gold speaker styling."""
+    m = re.match(r"^([LIU])\s*[\t.:]?\s+(.+)$", txt)
+    if m:
+        return f"{m.group(1).upper()}\t{clean_liturgical_text(m.group(2))}"
+    return clean_liturgical_text(txt)
 
 
 def _extract_code_in_parens(text: str) -> str:
@@ -65,20 +92,22 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
     """Parse a Teks Misa .docx into structured liturgical sections."""
     doc = Document(io.BytesIO(file_bytes))
 
-    # Build linear stream of items: {"text": str, "images": [(uri, w, h)]}
+    # Build linear stream of items: {"text": str, "images": [notasi_uri], "all_images": [(uri, w, h)]}
     items: List[Dict[str, Any]] = []
     for p in doc.paragraphs:
         txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
         imgs = _extract_paragraph_images(p, doc)
         notasi_imgs = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
-        if txt or notasi_imgs:
-            items.append({"text": txt, "images": notasi_imgs})
+        any_imgs = [uri for (uri, w, h) in imgs if _is_any_content_image(w, h)]
+        if txt or any_imgs:
+            items.append({"text": txt, "images": notasi_imgs, "any_images": any_imgs})
 
     # Also check tables in case any liturgy text or notation is placed in a table
     for tbl in doc.tables:
         for row in tbl.rows:
             row_texts = []
             row_imgs = []
+            row_any_imgs = []
             for cell in row.cells:
                 for p in cell.paragraphs:
                     t = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
@@ -86,13 +115,15 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
                         row_texts.append(t)
                     imgs = _extract_paragraph_images(p, doc)
                     row_imgs.extend([uri for (uri, w, h) in imgs if _is_notasi_image(w, h)])
-            if row_texts or row_imgs:
+                    row_any_imgs.extend([uri for (uri, w, h) in imgs if _is_any_content_image(w, h)])
+            if row_texts or row_any_imgs:
                 joined = " ".join(dict.fromkeys(row_texts))
-                items.append({"text": joined, "images": row_imgs})
+                items.append({"text": joined, "images": row_imgs, "any_images": row_any_imgs})
 
     data: Dict[str, Any] = {
         "judul_misa": "",
         "tanggal": "",
+        "is_booklet": False,
         "daftar_lagu": {
             "PEMBUKA": "",
             "TUHAN KASIHANILAH": "",
@@ -104,6 +135,7 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             "PENUTUP": "",
         },
         "has_kemuliaan": False,
+        "has_berkat_pengutusan": False,
         "bacaan_1": {"subtitle": "", "body": ""},
         "mazmur": {"refren_image": "", "refren_label": "", "ayat": []},
         "bacaan_2": {"subtitle": "", "body": ""},
@@ -111,7 +143,21 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
         "bacaan_injil": {"subtitle": "", "body": ""},
         "anamnesis_code": "2B",
         "antifon_komuni": "",
+        "ritus_khusus": [],
     }
+
+    # Check cover textboxes (Booklet format) for title & date
+    cover_lines = _extract_textbox_lines(doc)
+    if cover_lines:
+        title_parts = []
+        for cl in cover_lines:
+            if re.search(r"\b\d{1,2}\s+(januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember)\s+\d{4}\b", cl, re.IGNORECASE):
+                data["tanggal"] = cl
+            elif cl.lower() != "perayaan ekaristi":
+                title_parts.append(cl)
+        if title_parts:
+            data["judul_misa"] = " — ".join(title_parts[:2])
+            data["is_booklet"] = True
 
     state = "HEADER"
     bacaan_count = 0
@@ -119,22 +165,32 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
     b2_lines: List[str] = []
     injil_lines: List[str] = []
     antifon_lines: List[str] = []
+    doa_pujian_lines: List[str] = []
+    tantum_ergo_lines: List[str] = []
+    doa_penutup_lines: List[str] = []
+    terpujilah_imgs: List[str] = []
+    terpujilah_lines: List[str] = []
+    has_pujian_sakramen = False
+    has_berkat_sakramen = False
 
     for item in items:
         txt = item["text"]
         low = txt.lower()
         imgs = item["images"]
+        any_imgs = item.get("any_images", [])
 
-        # Skip church letterhead lines
+        # Skip church letterhead lines and dashed page dividers
         if any(k in low for k in ("gereja santo yusup", "jl. k.h", "jawa tengah", "mertoyudan@kas.id")):
+            continue
+        if txt and re.match(r"^[-_=]{6,}$", txt):
             continue
 
         # Capture title & date in header
         if state == "HEADER":
-            if "perayaan ekaristi" in low or "hari minggu" in low or "hari raya" in low:
+            if not data["judul_misa"] and ("perayaan ekaristi" in low or "hari minggu" in low or "hari raya" in low):
                 data["judul_misa"] = txt
                 continue
-            if re.search(r"(minggu|sabtu|senin|selasa|rabu|kamis|jumat),?\s+\d+", low):
+            if not data["tanggal"] and re.search(r"(minggu|sabtu|senin|selasa|rabu|kamis|jumat),?\s+\d+", low):
                 data["tanggal"] = txt
                 continue
 
@@ -173,11 +229,14 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             if code:
                 data["daftar_lagu"]["PENUTUP"] = code
 
-        # Detect Anamnesis code e.g. "Anamnesis (1A)" or "Anamnesis 2B"
+        if "berkat dan pengutusan" in low:
+            data["has_berkat_pengutusan"] = True
+
+        # Detect Anamnesis code e.g. "Anamnesis (1A)", "Anamnesis 2(B)", or "Anamnesis 2B"
         if "anamnesis" in low:
-            m = re.search(r"\b([1-3][AB])\b", txt, flags=re.IGNORECASE)
+            m = re.search(r"\b([1-3])\s*\(?([AB])\)?\b", txt, flags=re.IGNORECASE)
             if m:
-                data["anamnesis_code"] = m.group(1).upper()
+                data["anamnesis_code"] = (m.group(1) + m.group(2)).upper()
 
         # Section state transitions
         if re.search(r"^(?:l\s+)?(?:pembacaan|bacaan)\s+dari\b", low) or re.match(r"^bacaan\s*(i|1|ii|2)\b", low):
@@ -205,7 +264,6 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
 
         if "bacaan injil" in low or re.search(r"inilah injil\b", low):
             state = "INJIL"
-            # Extract gospel reference e.g. "BACAAN INJIL – Yohanes 1:6-8.19-28"
             m = re.split(r"[–—\-:]", txt, maxsplit=1)
             if len(m) > 1 and m[1].strip():
                 data["bacaan_injil"]["subtitle"] = m[1].strip()
@@ -225,13 +283,46 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             state = "OTHER"
             continue
 
+        # Booklet special rites (e.g. Pujian Sakramen Mahakudus / Adorasi Jumat Pertama)
+        if "pujian sakramen mahakudus" in low:
+            has_pujian_sakramen = True
+            data["is_booklet"] = True
+            state = "PUJIAN_SAKRAMEN"
+            continue
+
+        if state in ("PUJIAN_SAKRAMEN", "LAGU_PENGANTAR", "DOA_PUJIAN", "TANTUM_ERGO", "DOA_PENUTUP", "DOA_TERPUJILAH", "OTHER"):
+            if "lagu pengantar" in low:
+                state = "LAGU_PENGANTAR"
+                continue
+            if low.startswith("doa pujian"):
+                state = "DOA_PUJIAN"
+                continue
+            if low.startswith("tantum ergo"):
+                code = _extract_code_in_parens(txt)
+                if code:
+                    ps_m = re.search(r"(PS\.?\s*\d+|MB\.?\s*\d+)", code, re.IGNORECASE)
+                    data["daftar_lagu"]["TANTUM ERGO"] = ps_m.group(1) if ps_m else code
+                state = "TANTUM_ERGO"
+                continue
+            if low.startswith("doa penutup"):
+                state = "DOA_PENUTUP"
+                continue
+            if "berkat sakramen mahakudus" in low:
+                has_berkat_sakramen = True
+                state = "OTHER"
+                continue
+            if "doa terpujilah allah" in low:
+                state = "DOA_TERPUJILAH"
+                if any_imgs:
+                    terpujilah_imgs.extend(any_imgs)
+                continue
+
         # Collect content per state
         if state == "BACAAN_1":
             if "demikianlah sabda tuhan" in low or "syukur kepada allah" in low:
                 state = "OTHER"
                 continue
             if txt:
-                # Skip short italic summary line right under subtitle if it's very short and followed by full text
                 b1_lines.append(_strip_speaker_prefix(txt))
 
         elif state == "MAZMUR":
@@ -279,6 +370,55 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
         elif state == "ANTIFON_KOMUNI":
             if txt:
                 antifon_lines.append(_strip_speaker_prefix(txt))
+
+        elif state == "LAGU_PENGANTAR":
+            if txt:
+                ps_m = re.search(r"(PS\.?\s*\d+|MB\.?\s*\d+)", txt, re.IGNORECASE)
+                if ps_m:
+                    data["daftar_lagu"]["ADORASI"] = ps_m.group(1)
+
+        elif state == "DOA_PUJIAN":
+            if not txt or "(waktu hening)" in low:
+                continue
+            doa_pujian_lines.append(_format_speaker_line(txt))
+
+        elif state == "TANTUM_ERGO":
+            if not txt or low.startswith("selama dikidungkan") or "(waktu hening)" in low:
+                continue
+            tantum_ergo_lines.append(clean_liturgical_text(txt.lstrip("•·-– ")))
+
+        elif state == "DOA_PENUTUP":
+            if not txt:
+                continue
+            if "marilah kita berdoa" in low:
+                state = "OTHER"
+                continue
+            doa_penutup_lines.append(_format_speaker_line(txt))
+
+        elif state == "DOA_TERPUJILAH":
+            if any_imgs:
+                terpujilah_imgs.extend(any_imgs)
+            elif txt and not re.match(r"^\(berlutut\)$", low):
+                terpujilah_lines.append(_format_speaker_line(txt))
+
+    # Build ritus_khusus list for Booklet special rites
+    if has_pujian_sakramen:
+        data["ritus_khusus"].append({"kind": "cue", "title": "PUJIAN SAKRAMEN MAHAKUDUS", "body": ""})
+    if doa_pujian_lines:
+        data["ritus_khusus"].append({"kind": "dialogue", "title": "DOA PUJIAN", "lines": doa_pujian_lines})
+    if tantum_ergo_lines:
+        data["ritus_khusus"].append({"kind": "song", "title": "TANTUM ERGO", "stanzas": tantum_ergo_lines})
+    if doa_penutup_lines:
+        data["ritus_khusus"].append({"kind": "dialogue_lower", "title": "DOA PENUTUP", "lines": doa_penutup_lines})
+    if has_berkat_sakramen:
+        data["ritus_khusus"].append({"kind": "cue", "title": "BERKAT SAKRAMEN MAHAKUDUS", "body": ""})
+    if terpujilah_imgs or terpujilah_lines:
+        data["ritus_khusus"].append({
+            "kind": "notasi",
+            "title": "DOA TERPUJILAH ALLAH",
+            "images": terpujilah_imgs,
+            "lines": terpujilah_lines,
+        })
 
     # For Bacaan 1, Bacaan 2, Injil: often the 1st short line is the italic theme summary
     # (e.g. "Aku bersukaria di dalam Tuhan."). If there are >= 2 lines and line 1 is short (< 140 chars)
