@@ -363,46 +363,6 @@ body {
   color: var(--ink);
 }
 
-.notasi-check {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line-strong);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.notasi-thumbs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.notasi-thumb {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.notasi-thumb span {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ink-soft);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
-
-.notasi-thumb img {
-  width: 100%;
-  height: 36px;
-  object-fit: contain;
-  background: #fff;
-}
-
 .session-select-wrap {
   margin-top: 8px;
   display: flex;

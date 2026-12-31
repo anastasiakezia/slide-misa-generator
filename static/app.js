@@ -344,31 +344,6 @@ $("optGreenColor").addEventListener("input", (e) => {
   renderStage();
 });
 
-function swapMazmurAlleluyaNotasi() {
-  if (!state.misaData) return;
-  const mImg = state.misaData.mazmur?.refren_image || "";
-  const aImg = state.misaData.bait_pengantar_injil?.ulangan_image || "";
-  if (!mImg && !aImg) return;
-  if (state.misaData.mazmur) state.misaData.mazmur.refren_image = aImg;
-  if (state.misaData.bait_pengantar_injil) state.misaData.bait_pengantar_injil.ulangan_image = mImg;
-
-  // Immediately update any already-assembled notasi slides
-  state.slides.forEach((s) => {
-    if (s.layout !== "notasi") return;
-    if (s.section === "Mazmur Tanggapan") {
-      s.image_b64 = aImg;
-    } else if (s.section === "Bait Pengantar Injil") {
-      s.image_b64 = mImg;
-    }
-  });
-
-  renderMisaSummary(state.misaData);
-  renderStage();
-  renderSlideList();
-  scheduleSaveDraft();
-  showToast("Gambar notasi Mazmur & Alleluya ditukar.");
-}
-
 function renderMisaSummary(d) {
   const parts = [];
   if (d.judul_misa) parts.push(`<strong>${escapeHtml(d.judul_misa)}</strong>`);
@@ -382,25 +357,8 @@ function renderMisaSummary(d) {
   if (d.is_booklet) badges.push("Format Booklet");
   if (d.ritus_khusus?.length) badges.push(`Ritus Khusus (${d.ritus_khusus.length})`);
   parts.push(`Terdeteksi: ${badges.join(", ") || "Struktur dasar"}`);
-
-  let html = parts.join("<br/>");
-  const mImg = d.mazmur?.refren_image || "";
-  const aImg = d.bait_pengantar_injil?.ulangan_image || "";
-  if (mImg && aImg) {
-    html += `
-      <div class="notasi-check">
-        <div class="notasi-thumbs">
-          <div class="notasi-thumb"><span>Mazmur</span><img src="${mImg}" alt="Notasi Mazmur" /></div>
-          <div class="notasi-thumb"><span>Alleluya</span><img src="${aImg}" alt="Notasi Alleluya" /></div>
-        </div>
-        <button type="button" id="btnSwapNotasi" class="btn btn-xs btn-ghost">⇄ Tukar Mazmur ↔ Alleluya</button>
-      </div>`;
-  }
-
-  $("misaSummary").innerHTML = html;
+  $("misaSummary").innerHTML = parts.join("<br/>");
   $("misaSummary").classList.remove("hidden");
-  const swapBtn = $("btnSwapNotasi");
-  if (swapBtn) swapBtn.addEventListener("click", swapMazmurAlleluyaNotasi);
 }
 
 function renderWartaDropdown() {
