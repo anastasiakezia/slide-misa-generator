@@ -682,10 +682,10 @@ let _selectedTarget = "body"; // "body" or "ribbon"
 
 function fitRibbonPt(title, basePt) {
   const n = (title || "").trim().length;
-  if (n <= 16) return Math.max(24, basePt);
-  if (n <= 22) return Math.max(24, basePt - 4);
-  if (n <= 30) return Math.max(22, basePt - 7);
-  return Math.max(20, basePt - 10);
+  if (n <= 14) return Math.max(24, basePt);
+  if (n <= 18) return Math.max(22, basePt - 5);
+  if (n <= 24) return Math.max(19, basePt - 9);
+  return Math.max(16, basePt - 13);
 }
 
 function getKolekteAutoPt(body) {

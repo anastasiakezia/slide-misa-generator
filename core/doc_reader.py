@@ -112,9 +112,11 @@ def _extract_embedded_images(blobs: List[bytes]) -> List[Tuple[str, int, int]]:
 
 
 def _extract_piece_table_text(word_stream: bytes, table_stream: bytes) -> str:
-    """Extract ordered document text from Word 97-2003 Clx Piece Table."""
+    """Extract ordered main-body document text from Word 97-2003 Clx Piece Table (excluding headers/footers)."""
     if len(word_stream) < 0x1AA:
         return ""
+    # FIB offset 0x004C: ccpText = exact character count of main document body (before footnotes/headers/footers)
+    ccp_text = struct.unpack_from("<I", word_stream, 0x004C)[0]
     fc_clx, lcb_clx = struct.unpack_from("<II", word_stream, 0x01A2)
     if lcb_clx == 0 or fc_clx + lcb_clx > len(table_stream):
         return ""
@@ -135,15 +137,21 @@ def _extract_piece_table_text(word_stream: bytes, table_stream: bytes) -> str:
             lcb = struct.unpack_from("<I", clx, pos)[0]
             pos += 4
             plcpcd = clx[pos : pos + lcb]
-            # PlcPcd has (n+1) uint32 CPs followed by n 8-byte PCDs: 4*(n+1) + 8*n = lcb => n = (lcb - 4) // 12
             if lcb < 16 or (lcb - 4) % 12 != 0:
                 break
             n = (lcb - 4) // 12
             cps = struct.unpack_from(f"<{n + 1}I", plcpcd, 0)
             pcd_base = 4 * (n + 1)
             pieces: List[str] = []
+            total_chars = 0
             for i in range(n):
-                char_count = cps[i + 1] - cps[i]
+                cp_start = cps[i]
+                cp_end = cps[i + 1]
+                if ccp_text > 0 and cp_start >= ccp_text:
+                    break
+                if ccp_text > 0 and cp_end > ccp_text:
+                    cp_end = ccp_text
+                char_count = cp_end - cp_start
                 if char_count <= 0:
                     continue
                 pcd = plcpcd[pcd_base + i * 8 : pcd_base + (i + 1) * 8]
@@ -158,6 +166,7 @@ def _extract_piece_table_text(word_stream: bytes, table_stream: bytes) -> str:
                     offset = fc
                     raw = word_stream[offset : offset + char_count * 2]
                     pieces.append(raw.decode("utf-16-le", errors="ignore"))
+                total_chars += char_count
             return "".join(pieces)
         else:
             break

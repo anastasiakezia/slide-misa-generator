@@ -191,10 +191,10 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
         imgs = item["images"]
         any_imgs = item.get("any_images", [])
 
-        # Skip church letterhead lines and dashed page dividers
+        # Skip church letterhead lines, dashed page dividers, and leaked page footers
         if any(k in low for k in ("gereja santo yusup", "jl. k.h", "jawa tengah", "mertoyudan@kas.id")):
             continue
-        if txt and re.match(r"^[-_=]{6,}$", txt):
+        if txt and (re.match(r"^[-_=]{6,}$", txt) or ("------" in txt) or ("| tahun" in low)):
             continue
 
         # Capture title & date in header
@@ -413,15 +413,19 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             elif txt and not re.match(r"^\(berlutut\)$", low):
                 terpujilah_lines.append(_format_speaker_line(txt))
 
-    # For legacy .doc files, attach extracted wide notasi images in order (Mazmur, then Alleluya)
+    # For legacy .doc files, attach extracted wide notasi images.
+    # Note: In Word 97-2003 Data streams, Alleluya (pasted/edited earlier in template) often precedes Mazmur,
+    # so we expose all extracted notasi images cleanly and allow 1-click swap in UI if needed.
     if doc_fallback_notasi:
-        idx_n = 0
-        if not data["mazmur"]["refren_image"] and idx_n < len(doc_fallback_notasi):
-            data["mazmur"]["refren_image"] = doc_fallback_notasi[idx_n]
-            idx_n += 1
-        if not data["bait_pengantar_injil"]["ulangan_image"] and idx_n < len(doc_fallback_notasi):
-            data["bait_pengantar_injil"]["ulangan_image"] = doc_fallback_notasi[idx_n]
-            idx_n += 1
+        if len(doc_fallback_notasi) >= 2:
+            # Word .doc templates typically keep the older Alleluya strip first and newly pasted Mazmur second
+            ordered = list(reversed(doc_fallback_notasi[:2]))
+            if not data["mazmur"]["refren_image"]:
+                data["mazmur"]["refren_image"] = ordered[0]
+            if not data["bait_pengantar_injil"]["ulangan_image"]:
+                data["bait_pengantar_injil"]["ulangan_image"] = ordered[1]
+        elif not data["mazmur"]["refren_image"]:
+            data["mazmur"]["refren_image"] = doc_fallback_notasi[0]
 
     # Build ritus_khusus list for Booklet special rites
     if has_pujian_sakramen:
