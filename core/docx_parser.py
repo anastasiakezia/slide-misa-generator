@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from docx import Document
 from PIL import Image
 
-from core.doc_reader import extract_doc_paragraphs_and_images, is_docx_zip
+from core.doc_reader import extract_doc_items, extract_doc_paragraphs_and_images, is_docx_zip
 from core.text_splitter import clean_liturgical_text
 
 BLIP_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}blip"
@@ -127,9 +127,11 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
                     joined = " ".join(dict.fromkeys(row_texts))
                     items.append({"text": joined, "images": row_imgs, "any_images": row_any_imgs})
     else:
-        paragraphs, imgs = extract_doc_paragraphs_and_images(file_bytes)
-        for txt in paragraphs:
-            items.append({"text": txt, "images": [], "any_images": []})
+        doc_items, imgs = extract_doc_items(file_bytes)
+        for dit in doc_items:
+            p_imgs = dit["images"]
+            notasi_imgs = [uri for (uri, w, h) in p_imgs if _is_notasi_image(w, h)]
+            items.append({"text": dit["text"], "images": notasi_imgs, "any_images": []})
         doc_fallback_notasi = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
         doc_fallback_any_imgs = [uri for (uri, w, h) in imgs if _is_any_content_image(w, h)]
 
@@ -473,19 +475,15 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             elif txt and not re.match(r"^\(berlutut\)$", low):
                 terpujilah_lines.append(_format_speaker_line(txt))
 
-    # For legacy .doc files, attach extracted wide notasi images.
-    # Note: In Word 97-2003 Data streams, Alleluya (pasted/edited earlier in template) often precedes Mazmur,
-    # so we expose all extracted notasi images cleanly and allow 1-click swap in UI if needed.
+    # Fallback only if a legacy .doc had no OfficeArt position anchors for Mazmur/Alleluya
     if doc_fallback_notasi:
-        if len(doc_fallback_notasi) >= 2:
-            # Word .doc templates typically keep the older Alleluya strip first and newly pasted Mazmur second
-            ordered = list(reversed(doc_fallback_notasi[:2]))
-            if not data["mazmur"]["refren_image"]:
-                data["mazmur"]["refren_image"] = ordered[0]
-            if not data["bait_pengantar_injil"]["ulangan_image"]:
-                data["bait_pengantar_injil"]["ulangan_image"] = ordered[1]
-        elif not data["mazmur"]["refren_image"]:
+        if not data["mazmur"]["refren_image"]:
             data["mazmur"]["refren_image"] = doc_fallback_notasi[0]
+        if len(doc_fallback_notasi) >= 2 and not data["bait_pengantar_injil"]["ulangan_image"]:
+            for cand in doc_fallback_notasi:
+                if cand != data["mazmur"]["refren_image"]:
+                    data["bait_pengantar_injil"]["ulangan_image"] = cand
+                    break
 
     # Build ritus_khusus list for Booklet special rites
     if has_pujian_sakramen:
