@@ -250,7 +250,7 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
         # Skip church letterhead lines, dashed page dividers, and leaked page footers
         if any(k in low for k in ("gereja santo yusup", "jl. k.h", "jawa tengah", "mertoyudan@kas.id")):
             continue
-        if txt and (re.match(r"^[-_=]{6,}$", txt) or ("------" in txt) or ("| tahun" in low)):
+        if txt and (re.search(r"[-–—_=]{5,}", txt) or ("| tahun" in low) or ("perayaan ekaristi" in low and "tahun" in low)):
             continue
 
         # Capture title & date in header
@@ -464,6 +464,10 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             doa_penutup_lines.append(_format_speaker_line(txt))
 
         elif state == "DOA_TERPUJILAH":
+            # Stop immediately when Nyanyian Penutup or the song table begins
+            if any(k in low for k in ("nyanyian penutup", "lagu penutup", "nyanyian", "pembuka", "ritus penutup")):
+                state = "OTHER"
+                continue
             if any_imgs:
                 terpujilah_imgs.extend(any_imgs)
             elif txt and not re.match(r"^\(berlutut\)$", low):
@@ -494,13 +498,15 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
         data["ritus_khusus"].append({"kind": "dialogue_lower", "title": "DOA PENUTUP", "lines": doa_penutup_lines})
     if has_berkat_sakramen:
         data["ritus_khusus"].append({"kind": "cue", "title": "BERKAT SAKRAMEN MAHAKUDUS", "body": ""})
-    if terpujilah_imgs or terpujilah_lines:
+    if terpujilah_imgs:
         data["ritus_khusus"].append({
             "kind": "notasi",
             "title": "DOA TERPUJILAH ALLAH",
             "images": terpujilah_imgs,
-            "lines": terpujilah_lines,
+            "lines": [],
         })
+    elif has_berkat_sakramen or terpujilah_lines:
+        data["ritus_khusus"].append({"kind": "cue", "title": "DOA TERPUJILAH ALLAH", "body": ""})
 
     # For Bacaan 1, Bacaan 2, Injil: often the 1st short line is the italic theme summary
     # (e.g. "Aku bersukaria di dalam Tuhan."). If there are >= 2 lines and line 1 is short (< 140 chars)
