@@ -264,39 +264,39 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
                 data["tanggal"] = txt
                 continue
 
-        # Extract song numbers anywhere they appear
+        # Extract song numbers anywhere they appear (without overwriting official song-table entries)
         if "nyanyian pembuka" in low or "lagu pembuka" in low:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["PEMBUKA"]:
                 data["daftar_lagu"]["PEMBUKA"] = code
         elif "tuhan kasihanilah" in low and "(" in txt:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["TUHAN KASIHANILAH"]:
                 data["daftar_lagu"]["TUHAN KASIHANILAH"] = code
         elif "kemuliaan" in low:
             data["has_kemuliaan"] = True
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["KEMULIAAN"]:
                 data["daftar_lagu"]["KEMULIAAN"] = code
-        elif "kudus" in low and "(" in txt:
+        elif re.search(r"\bkudus\b", low) and "(" in txt:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["KUDUS"]:
                 data["daftar_lagu"]["KUDUS"] = code
         elif "bapa kami" in low and "(" in txt:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["BAPA KAMI"]:
                 data["daftar_lagu"]["BAPA KAMI"] = code
         elif "anak domba allah" in low and "(" in txt:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["ANAK DOMBA ALLAH"]:
                 data["daftar_lagu"]["ANAK DOMBA ALLAH"] = code
         elif re.match(r"^komuni\b", low) and "(" in txt:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["KOMUNI"]:
                 data["daftar_lagu"]["KOMUNI"] = code
         elif "nyanyian penutup" in low or "lagu penutup" in low:
             code = _extract_code_in_parens(txt)
-            if code:
+            if code and not data["daftar_lagu"]["PENUTUP"]:
                 data["daftar_lagu"]["PENUTUP"] = code
 
         if "berkat dan pengutusan" in low:
