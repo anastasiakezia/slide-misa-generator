@@ -34,11 +34,13 @@ def _extract_paragraph_images(paragraph, doc: Document) -> List[Tuple[str, int, 
     results: List[Tuple[str, int, int]] = []
     for blip in paragraph._element.iter(BLIP_NS):
         r_id = blip.get(EMBED_ATTR)
-        if not r_id or r_id not in doc.part.related_parts:
+        if not r_id or r_id not in doc.part.rels:
             continue
-        part = doc.part.related_parts[r_id]
-        blob = part.blob
         try:
+            rel = doc.part.rels[r_id]
+            if rel.is_external:
+                continue
+            blob = rel.target_part.blob
             with Image.open(io.BytesIO(blob)) as im:
                 w, h = im.size
                 out = io.BytesIO()

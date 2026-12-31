@@ -409,6 +409,18 @@ document.querySelectorAll(".file-drop[data-drop-for]").forEach((zone) => {
   });
 });
 
+async function safeReadJson(res) {
+  const txt = await res.text();
+  try {
+    return JSON.parse(txt);
+  } catch (_) {
+    if (res.status === 413) {
+      return { detail: "Ukuran file terlalu besar (> 4,5 MB batas Vercel). Kompres gambar di Word atau jalankan lewat Mulai_Web.bat di laptop." };
+    }
+    return { detail: `Server error (${res.status}): ${txt.slice(0, 120)}` };
+  }
+}
+
 /* Upload Teks Misa .docx */
 $("fileMisa").addEventListener("change", async (e) => {
   const file = e.target.files[0];
@@ -418,7 +430,7 @@ $("fileMisa").addEventListener("change", async (e) => {
   $("misaFileName").textContent = "Membaca...";
   try {
     const res = await fetch("/api/parse-misa", { method: "POST", body: fd });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (!res.ok) throw new Error(json.detail || "Gagal membaca file");
     state.misaData = json.data;
     state.misaFileName = file.filename || file.name;
@@ -438,6 +450,9 @@ $("fileMisa").addEventListener("change", async (e) => {
     showToast("Teks Misa berhasil dibaca.");
   } catch (err) {
     $("misaFileName").textContent = "Gagal membaca";
+    $("misaFileName").classList.remove("loaded");
+    $("misaSummary").innerHTML = `<span style="color:var(--accent);font-weight:600;">${escapeHtml(err.message)}</span>`;
+    $("misaSummary").classList.remove("hidden");
     showToast(err.message);
   }
 });
@@ -515,7 +530,7 @@ $("fileWarta").addEventListener("change", async (e) => {
   $("wartaFileName").textContent = "Membaca...";
   try {
     const res = await fetch("/api/parse-warta", { method: "POST", body: fd });
-    const json = await res.json();
+    const json = await safeReadJson(res);
     if (!res.ok) throw new Error(json.detail || "Gagal membaca file");
     state.wartaSessions = json.sessions || [];
     state.wartaFileName = file.name;
