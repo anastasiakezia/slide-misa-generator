@@ -8,6 +8,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from docx import Document
 from PIL import Image
 
+from core.doc_reader import extract_doc_paragraphs_and_images, is_docx_zip
 from core.text_splitter import clean_liturgical_text
 
 BLIP_NS = "{http://schemas.openxmlformats.org/drawingml/2006/main}blip"
@@ -91,36 +92,46 @@ def _strip_speaker_prefix(text: str) -> str:
 
 
 def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
-    """Parse a Teks Misa .docx into structured liturgical sections."""
-    doc = Document(io.BytesIO(file_bytes))
-
-    # Build linear stream of items: {"text": str, "images": [notasi_uri], "all_images": [(uri, w, h)]}
+    """Parse a Teks Misa (.docx or legacy .doc) into structured liturgical sections."""
     items: List[Dict[str, Any]] = []
-    for p in doc.paragraphs:
-        txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
-        imgs = _extract_paragraph_images(p, doc)
-        notasi_imgs = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
-        any_imgs = [uri for (uri, w, h) in imgs if _is_any_content_image(w, h)]
-        if txt or any_imgs:
-            items.append({"text": txt, "images": notasi_imgs, "any_images": any_imgs})
+    cover_lines: List[str] = []
+    doc_fallback_notasi: List[str] = []
+    doc_fallback_any_imgs: List[str] = []
 
-    # Also check tables in case any liturgy text or notation is placed in a table
-    for tbl in doc.tables:
-        for row in tbl.rows:
-            row_texts = []
-            row_imgs = []
-            row_any_imgs = []
-            for cell in row.cells:
-                for p in cell.paragraphs:
-                    t = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
-                    if t:
-                        row_texts.append(t)
-                    imgs = _extract_paragraph_images(p, doc)
-                    row_imgs.extend([uri for (uri, w, h) in imgs if _is_notasi_image(w, h)])
-                    row_any_imgs.extend([uri for (uri, w, h) in imgs if _is_any_content_image(w, h)])
-            if row_texts or row_any_imgs:
-                joined = " ".join(dict.fromkeys(row_texts))
-                items.append({"text": joined, "images": row_imgs, "any_images": row_any_imgs})
+    if is_docx_zip(file_bytes):
+        doc = Document(io.BytesIO(file_bytes))
+        cover_lines = _extract_textbox_lines(doc)
+
+        for p in doc.paragraphs:
+            txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+            imgs = _extract_paragraph_images(p, doc)
+            notasi_imgs = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
+            any_imgs = [uri for (uri, w, h) in imgs if _is_any_content_image(w, h)]
+            if txt or any_imgs:
+                items.append({"text": txt, "images": notasi_imgs, "any_images": any_imgs})
+
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                row_texts = []
+                row_imgs = []
+                row_any_imgs = []
+                for cell in row.cells:
+                    for p in cell.paragraphs:
+                        t = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+                        if t:
+                            row_texts.append(t)
+                        imgs = _extract_paragraph_images(p, doc)
+                        row_imgs.extend([uri for (uri, w, h) in imgs if _is_notasi_image(w, h)])
+                        row_any_imgs.extend([uri for (uri, w, h) in imgs if _is_any_content_image(w, h)])
+                if row_texts or row_any_imgs:
+                    joined = " ".join(dict.fromkeys(row_texts))
+                    items.append({"text": joined, "images": row_imgs, "any_images": row_any_imgs})
+    else:
+        paragraphs, imgs = extract_doc_paragraphs_and_images(file_bytes)
+        for txt in paragraphs:
+            items.append({"text": txt, "images": [], "any_images": []})
+        doc_fallback_notasi = [uri for (uri, w, h) in imgs if _is_notasi_image(w, h)]
+        doc_fallback_any_imgs = [uri for (uri, w, h) in imgs if _is_any_content_image(w, h)]
 
     data: Dict[str, Any] = {
         "judul_misa": "",
@@ -149,7 +160,6 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
     }
 
     # Check cover textboxes (Booklet format) for title & date
-    cover_lines = _extract_textbox_lines(doc)
     if cover_lines:
         title_parts = []
         for cl in cover_lines:
@@ -403,6 +413,16 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             elif txt and not re.match(r"^\(berlutut\)$", low):
                 terpujilah_lines.append(_format_speaker_line(txt))
 
+    # For legacy .doc files, attach extracted wide notasi images in order (Mazmur, then Alleluya)
+    if doc_fallback_notasi:
+        idx_n = 0
+        if not data["mazmur"]["refren_image"] and idx_n < len(doc_fallback_notasi):
+            data["mazmur"]["refren_image"] = doc_fallback_notasi[idx_n]
+            idx_n += 1
+        if not data["bait_pengantar_injil"]["ulangan_image"] and idx_n < len(doc_fallback_notasi):
+            data["bait_pengantar_injil"]["ulangan_image"] = doc_fallback_notasi[idx_n]
+            idx_n += 1
+
     # Build ritus_khusus list for Booklet special rites
     if has_pujian_sakramen:
         data["ritus_khusus"].append({"kind": "cue", "title": "PUJIAN SAKRAMEN MAHAKUDUS", "body": ""})
@@ -632,14 +652,18 @@ def _parse_warta_session_lines(title: str, lines: List[str]) -> List[Dict[str, s
 
 
 def parse_warta_paroki_docx(file_bytes: bytes) -> List[Dict[str, Any]]:
-    """Parse a Warta Paroki .docx containing one or more Mass sessions."""
-    doc = Document(io.BytesIO(file_bytes))
+    """Parse a Warta Paroki (.docx or legacy .doc) containing one or more Mass sessions."""
+    if is_docx_zip(file_bytes):
+        doc = Document(io.BytesIO(file_bytes))
+        raw_paragraphs = [re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip() for p in doc.paragraphs]
+    else:
+        raw_paragraphs, _ = extract_doc_paragraphs_and_images(file_bytes)
+
     sessions: List[Dict[str, Any]] = []
     current_title: Optional[str] = None
     current_lines: List[str] = []
 
-    for p in doc.paragraphs:
-        txt = re.sub(r"[ \t]+", " ", p.text.replace("\xa0", " ")).strip()
+    for txt in raw_paragraphs:
         if not txt:
             continue
         low = txt.lower()
