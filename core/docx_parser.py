@@ -141,6 +141,7 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
             "PEMBUKA": "",
             "TUHAN KASIHANILAH": "",
             "KEMULIAAN": "",
+            "PERSEMBAHAN": "",
             "KUDUS": "",
             "BAPA KAMI": "",
             "ANAK DOMBA ALLAH": "",
@@ -184,6 +185,61 @@ def parse_teks_misa_docx(file_bytes: bytes) -> Dict[str, Any]:
     terpujilah_lines: List[str] = []
     has_pujian_sakramen = False
     has_berkat_sakramen = False
+
+    # Pass 0: Detect Booklet 2-column song tables (works for both .doc adjacent cell lines & .docx table rows)
+    TABLE_SONG_LABELS = [
+        (r"^(?:nyanyian\s+|lagu\s+)?pembuka$", "PEMBUKA"),
+        (r"^tuhan\s+kasihanilah(?:\s+kami)?$", "TUHAN KASIHANILAH"),
+        (r"^kemuliaan$", "KEMULIAAN"),
+        (r"^(?:nyanyian\s+|lagu\s+|persiapan\s+)?persembahan$", "PERSEMBAHAN"),
+        (r"^kudus$", "KUDUS"),
+        (r"^bapa\s+kami$", "BAPA KAMI"),
+        (r"^anak\s+domba\s+allah$", "ANAK DOMBA ALLAH"),
+        (r"^(?:nyanyian\s+|lagu\s+)?komuni$", "KOMUNI"),
+        (r"^(?:nyanyian\s+|lagu\s+)?penutup$", "PENUTUP"),
+    ]
+
+    def _looks_like_song_val(val: str) -> bool:
+        v = _strip_posture_notes(val).strip()
+        if not v or len(v) > 36:
+            return False
+        vl = v.lower()
+        if any(vl.startswith(bad) for bad in ("tanda salib", "seruan tobat", "doa ", "liturgi", "ritus", "prefasi", "antifon", "berkat", "homili", "syahadat", "i ", "u ", "l ")):
+            return False
+        # Matches PS. 637, MB. 123, Konvenas, L. Putut, Rawaseneng, etc.
+        if re.search(r"\b(?:PS|MB|KJ)\.?\s*\d+", v, re.IGNORECASE):
+            return True
+        if len(v.split()) <= 3 and not v.endswith("."):
+            return True
+        return False
+
+    for idx_i, it in enumerate(items):
+        t_clean = _strip_posture_notes(it["text"]).strip()
+        if not t_clean:
+            continue
+        matched_role = None
+        same_line_val = ""
+        for pat, role in TABLE_SONG_LABELS:
+            if re.match(pat, t_clean, re.IGNORECASE):
+                matched_role = role
+                break
+            # Check same-line table row: e.g. "Pembuka PS. 637" or "Bapa Kami Konvenas"
+            m_row = re.match(pat[:-1] + r"\s*[:\t ]\s*(.+)$", t_clean, re.IGNORECASE)
+            if m_row:
+                cand = m_row.group(1).strip()
+                if cand and "(" not in cand and _looks_like_song_val(cand):
+                    matched_role = role
+                    same_line_val = cand
+                    break
+        if matched_role:
+            if same_line_val and not data["daftar_lagu"][matched_role]:
+                data["daftar_lagu"][matched_role] = same_line_val
+            elif not same_line_val and idx_i + 1 < len(items):
+                nxt = _strip_posture_notes(items[idx_i + 1]["text"]).strip()
+                if _looks_like_song_val(nxt) and not data["daftar_lagu"][matched_role]:
+                    # Make sure next line isn't itself another song label
+                    if not any(re.match(p, nxt, re.IGNORECASE) for p, _ in TABLE_SONG_LABELS):
+                        data["daftar_lagu"][matched_role] = nxt
 
     for item in items:
         txt = item["text"]
