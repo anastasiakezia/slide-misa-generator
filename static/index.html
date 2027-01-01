@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=28" />
+  <link rel="stylesheet" href="/static/styles.css?v=33" />
 </head>
 <body>
   <header class="topbar">
@@ -18,6 +18,10 @@
     </div>
     <div class="topbar-actions">
       <span id="autoSaveStatus" class="autosave-status" title="Semua perubahan disimpan otomatis">Auto-save aktif</span>
+      <button id="btnUiTheme" type="button" class="btn btn-ghost btn-sm" title="Ganti Mode Terang / Gelap" aria-pressed="false">
+        <span id="uiThemeIcon" aria-hidden="true">☾</span>
+        <span id="uiThemeLabel">Gelap</span>
+      </button>
       <input type="text" id="exportFilename" class="filename-input" value="Slide_Misa_vMix.pptx" aria-label="Nama file PPTX" />
       <span id="slideCountBadge" class="count-badge">0 slide</span>
       <button id="btnResetAll" type="button" class="btn btn-danger">Reset Semua</button>
@@ -420,13 +424,19 @@
         <div class="list-head">
           <div class="list-title-wrap">
             <h3>Daftar Slide</h3>
-            <span id="slideSearchCount" class="list-hint">Klik slide untuk preview &amp; edit</span>
+            <span id="slideSearchCount" class="list-hint">Klik untuk edit &middot; tarik untuk ubah urutan</span>
           </div>
-          <div class="slide-search-wrap">
-            <input type="search" id="slideSearchInput" class="slide-search-input" placeholder="Cari slide (mis. kolekte, injil, ardas, #12)..." aria-label="Cari slide" />
+          <div class="list-controls">
+            <div class="slide-search-wrap">
+              <input type="search" id="slideSearchInput" class="slide-search-input" placeholder="Cari slide (mis. kolekte, injil, ardas, #12)..." aria-label="Cari slide" />
+            </div>
+            <div class="view-toggle" role="group" aria-label="Tampilan daftar slide">
+              <button type="button" id="btnViewGrid" class="view-btn active" title="Tampilan Grid Thumbnail">Grid</button>
+              <button type="button" id="btnViewList" class="view-btn" title="Tampilan List Ringkas">List</button>
+            </div>
           </div>
         </div>
-        <div id="slideList" class="slide-list"></div>
+        <div id="slideList" class="slide-list is-grid"></div>
       </div>
     </section>
   </main>
@@ -436,6 +446,6 @@
   </footer>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script src="/static/app.js?v=28"></script>
+  <script src="/static/app.js?v=33"></script>
 </body>
 </html>

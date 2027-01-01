@@ -1218,8 +1218,110 @@ function layoutBadge(layout) {
   return `<span class="layout-pill">${escapeHtml(layout)}</span>`;
 }
 
+let _slideViewMode = localStorage.getItem("slide_misa_view_mode") || "grid";
+let _dragFromIdx = null;
+
+/* UI Light / Dark Theme Toggle (Notion Light & Dark) */
+function applyUiTheme(mode) {
+  const isDark = mode === "dark";
+  document.documentElement.classList.toggle("dark-mode", isDark);
+  const btn = $("btnUiTheme");
+  if (btn) btn.setAttribute("aria-pressed", String(isDark));
+  if ($("uiThemeIcon")) $("uiThemeIcon").textContent = isDark ? "☀" : "☾";
+  if ($("uiThemeLabel")) $("uiThemeLabel").textContent = isDark ? "Terang" : "Gelap";
+  try {
+    localStorage.setItem("slide_misa_ui_theme", isDark ? "dark" : "light");
+  } catch (_) {}
+}
+
+applyUiTheme(localStorage.getItem("slide_misa_ui_theme") || "light");
+
+$("btnUiTheme")?.addEventListener("click", () => {
+  const next = document.documentElement.classList.contains("dark-mode") ? "light" : "dark";
+  applyUiTheme(next);
+});
+
+function setSlideViewMode(mode) {
+  _slideViewMode = mode === "list" ? "list" : "grid";
+  try {
+    localStorage.setItem("slide_misa_view_mode", _slideViewMode);
+  } catch (_) {}
+  $("btnViewGrid")?.classList.toggle("active", _slideViewMode === "grid");
+  $("btnViewList")?.classList.toggle("active", _slideViewMode === "list");
+  renderSlideList();
+}
+
+$("btnViewGrid")?.addEventListener("click", () => setSlideViewMode("grid"));
+$("btnViewList")?.addEventListener("click", () => setSlideViewMode("list"));
+
+function renderMiniThumbHtml(s, idx) {
+  const greenHex = $("optGreenColor")?.value || "#00b050";
+  const badge = `<span class="thumb-num-badge">#${idx + 1}</span>`;
+
+  if (s.layout === "green") {
+    return `<div class="thumb-box" style="background:${greenHex};">${badge}</div>`;
+  }
+  if (s.layout === "notasi") {
+    const imgHtml = s.image_b64
+      ? `<img src="${s.image_b64}" alt="" />`
+      : `<span style="font-size:7px;color:#444;font-weight:700;">NOTASI</span>`;
+    return `<div class="thumb-box">${badge}<div class="thumb-notasi">${imgHtml}</div></div>`;
+  }
+  if (s.layout === "qris") {
+    return `<div class="thumb-box">${badge}<div class="thumb-notasi"><span style="font-size:7px;color:#111;font-weight:700;">QRIS KOLEKTE</span></div></div>`;
+  }
+
+  const th = getThemeConfig();
+  const isFull = s.layout === "full_ribbon" || s.layout === "full_plain" || s.layout === "kolekte_table";
+  const isRight = s.layout === "right_ribbon" || s.layout === "right_plain";
+  const isLeft = s.layout === "left_ribbon" || s.layout === "left_plain";
+  const hasRibbon = s.layout.endsWith("_ribbon");
+  const posCls = isFull ? "full" : isRight ? "right" : isLeft ? "left" : "lower";
+
+  const panelBg = th.bg_image_b64
+    ? `background:url('${th.bg_image_b64}') center/cover;`
+    : `background:${th.panel_hex};`;
+  const borderCss = isFull
+    ? `border-top:2px solid ${th.accent_hex};border-bottom:2px solid ${th.accent_hex};`
+    : isRight
+      ? `border-left:2px solid ${th.accent_hex};`
+      : isLeft
+        ? `border-right:2px solid ${th.accent_hex};`
+        : `border-top:2px solid ${th.accent_hex};border-bottom:2px solid ${th.accent_hex};`;
+
+  let ribbonHtml = "";
+  if (hasRibbon && s.title) {
+    const rPos = isFull
+      ? "top:6%;left:5%;"
+      : isRight
+        ? "top:6%;right:4%;"
+        : isLeft
+          ? "top:6%;left:4%;"
+          : "bottom:31%;left:4%;";
+    ribbonHtml = `<div class="thumb-ribbon" style="${rPos}background:${th.ribbon_hex};border-left:2px solid ${th.accent_hex};">${escapeHtml(s.title)}</div>`;
+  }
+
+  const previewText = (s.body || s.title || s.section || "").replace(/\s+/g, " ").trim().slice(0, 90);
+  const titleAccent = (!hasRibbon && s.title && !s.body) ? `font-weight:700;color:${th.text_hex};text-align:center;` : `color:${th.text_hex};`;
+
+  return `
+    <div class="thumb-box" style="background:${greenHex};">
+      ${badge}
+      <div class="thumb-panel ${posCls}" style="${panelBg}${borderCss}">
+        <div class="thumb-text" style="${titleAccent}">${escapeHtml(previewText)}</div>
+      </div>
+      ${ribbonHtml}
+    </div>`;
+}
+
 function renderSlideList() {
   const list = $("slideList");
+  const isGrid = _slideViewMode === "grid";
+  list.classList.toggle("is-grid", isGrid);
+  list.classList.toggle("is-list", !isGrid);
+  $("btnViewGrid")?.classList.toggle("active", isGrid);
+  $("btnViewList")?.classList.toggle("active", !isGrid);
+
   const q = ($("slideSearchInput")?.value || "").trim().toLowerCase();
   const qNum = q.startsWith("#") ? q.slice(1) : q;
 
@@ -1247,7 +1349,7 @@ function renderSlideList() {
   if (countEl) {
     countEl.textContent = q
       ? `Menampilkan ${matched.length} dari ${state.slides.length} slide`
-      : "Klik slide untuk preview & edit";
+      : "Klik untuk edit · tarik untuk ubah urutan";
   }
 
   if (q && !matched.length) {
@@ -1263,22 +1365,82 @@ function renderSlideList() {
       const cls = ["slide-item"];
       if (idx === state.activeIndex) cls.push("active");
       if (s.layout === "green") cls.push("is-green");
+      if (isGrid) {
+        return `
+          <div class="${cls.join(" ")}" data-idx="${idx}" draggable="true" role="button" tabindex="0">
+            ${renderMiniThumbHtml(s, idx)}
+            <div class="slide-item-top">
+              <span class="slide-num">${escapeHtml(s.section || `Slide ${idx + 1}`)}</span>
+              ${layoutBadge(s.layout)}
+            </div>
+          </div>
+        `;
+      }
       return `
-        <button type="button" class="${cls.join(" ")}" data-idx="${idx}">
+        <div class="${cls.join(" ")}" data-idx="${idx}" draggable="true" role="button" tabindex="0">
           <div class="slide-item-top">
             <span class="slide-num">#${idx + 1} &middot; ${escapeHtml(s.section || "")}</span>
             ${layoutBadge(s.layout)}
           </div>
           <div class="slide-snippet">${escapeHtml(snippet)}</div>
-        </button>
+        </div>
       `;
     })
     .join("");
 
   list.querySelectorAll(".slide-item").forEach((el) => {
+    const idx = parseInt(el.dataset.idx, 10);
+
     el.addEventListener("click", () => {
-      state.activeIndex = parseInt(el.dataset.idx, 10);
+      state.activeIndex = idx;
       renderAll();
+    });
+
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        state.activeIndex = idx;
+        renderAll();
+      }
+    });
+
+    el.addEventListener("dragstart", (e) => {
+      _dragFromIdx = idx;
+      el.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(idx));
+    });
+
+    el.addEventListener("dragend", () => {
+      _dragFromIdx = null;
+      el.classList.remove("dragging");
+      list.querySelectorAll(".drag-over").forEach((c) => c.classList.remove("drag-over"));
+    });
+
+    el.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      if (_dragFromIdx !== null && _dragFromIdx !== idx) {
+        el.classList.add("drag-over");
+      }
+    });
+
+    el.addEventListener("dragleave", () => {
+      el.classList.remove("drag-over");
+    });
+
+    el.addEventListener("drop", (e) => {
+      e.preventDefault();
+      el.classList.remove("drag-over");
+      if (_dragFromIdx === null || _dragFromIdx === idx) return;
+      const fromIdx = _dragFromIdx;
+      const toIdx = idx;
+      const [moved] = state.slides.splice(fromIdx, 1);
+      state.slides.splice(toIdx, 0, moved);
+      state.activeIndex = toIdx;
+      _dragFromIdx = null;
+      renderAll();
+      scheduleSaveDraft();
+      showToast(`Slide dipindah ke posisi #${toIdx + 1}`);
     });
   });
 }
