@@ -1241,6 +1241,47 @@ $("btnUiTheme")?.addEventListener("click", () => {
   applyUiTheme(next);
 });
 
+/* Left Rail Category Tabs (Bahan / Lagu / Tampilan) */
+document.querySelectorAll(".rail-tab[data-rail-tab]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const target = btn.dataset.railTab;
+    document.querySelectorAll(".rail-tab[data-rail-tab]").forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    document.querySelectorAll(".rail-pane[data-rail-pane]").forEach((p) => {
+      p.classList.toggle("hidden", p.dataset.railPane !== target);
+    });
+  });
+});
+
+/* Collapsible Left Rail */
+$("btnToggleRail")?.addEventListener("click", () => {
+  const ws = $("workspace");
+  if (!ws) return;
+  const collapsed = ws.classList.toggle("rail-collapsed");
+  $("btnToggleRail").setAttribute("aria-expanded", String(!collapsed));
+  // Re-scale stage font sizes smoothly after column transition
+  setTimeout(renderStage, 200);
+});
+
+/* Keyboard Left / Right slide navigation */
+document.addEventListener("keydown", (e) => {
+  const el = document.activeElement;
+  const tag = (el?.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select" || el?.isContentEditable) return;
+  if (e.key === "ArrowLeft" && state.activeIndex > 0) {
+    e.preventDefault();
+    state.activeIndex -= 1;
+    renderAll();
+  } else if (e.key === "ArrowRight" && state.activeIndex < state.slides.length - 1) {
+    e.preventDefault();
+    state.activeIndex += 1;
+    renderAll();
+  }
+});
+
 function setSlideViewMode(mode) {
   _slideViewMode = mode === "list" ? "list" : "grid";
   try {

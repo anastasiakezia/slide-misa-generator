@@ -6,12 +6,18 @@
   <title>Slide Misa — St. Yusup Pekerja Mertoyudan</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=33" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/styles.css?v=34" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
+      <button id="btnToggleRail" type="button" class="btn btn-ghost btn-sm icon-btn" title="Lipat / buka panel kiri" aria-expanded="true">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <rect x="2" y="2.5" width="12" height="11" rx="1.5" />
+          <line x1="6" y1="2.5" x2="6" y2="13.5" />
+        </svg>
+      </button>
       <h1>Slide Misa</h1>
       <span class="brand-sep">/</span>
       <p class="subtitle">St. Yusup Pekerja Mertoyudan &middot; <span class="author-tag">by Anastasia Kezia</span></p>
@@ -24,305 +30,326 @@
       </button>
       <input type="text" id="exportFilename" class="filename-input" value="Slide_Misa_vMix.pptx" aria-label="Nama file PPTX" />
       <span id="slideCountBadge" class="count-badge">0 slide</span>
-      <button id="btnResetAll" type="button" class="btn btn-danger">Reset Semua</button>
-      <button id="btnExport" class="btn btn-primary" disabled>Download PPTX</button>
+      <button id="btnResetAll" type="button" class="btn btn-danger btn-sm">Reset</button>
+      <button id="btnExport" class="btn btn-primary btn-sm" disabled>Download PPTX</button>
     </div>
   </header>
 
-  <main class="workspace">
-    <!-- LEFT COLUMN: INPUTS -->
-    <aside class="panel-left">
-      <section class="rail-section">
-        <div class="section-label">
-          <h2>Sumber Dokumen</h2>
-          <span class="meta-note">Word .doc / .docx</span>
-        </div>
+  <main id="workspace" class="workspace studio-shell">
+    <!-- LEFT PANEL: TABBED INSPECTOR (COLLAPSIBLE) -->
+    <aside id="leftRail" class="panel-left">
+      <div class="rail-tabs" role="tablist" aria-label="Kategori Pengaturan">
+        <button type="button" class="rail-tab active" data-rail-tab="bahan" role="tab" aria-selected="true">Bahan</button>
+        <button type="button" class="rail-tab" data-rail-tab="lagu" role="tab" aria-selected="false">Lagu</button>
+        <button type="button" class="rail-tab" data-rail-tab="tampilan" role="tab" aria-selected="false">Tampilan</button>
+      </div>
 
-        <div class="upload-group">
-          <div class="file-row">
-            <label class="file-drop" for="fileMisa" data-drop-for="fileMisa">
-              <span class="file-label">Teks Misa (.doc/.docx)</span>
-              <span id="misaFileName" class="file-status">Klik / tarik file ke sini</span>
-              <input type="file" id="fileMisa" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
-            </label>
-            <button type="button" id="btnClearMisa" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Teks Misa">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
-            </button>
-          </div>
-          <div id="misaSummary" class="parse-summary hidden"></div>
-        </div>
-
-        <div class="upload-group">
-          <div class="file-row">
-            <label class="file-drop" for="fileWarta" data-drop-for="fileWarta">
-              <span class="file-label">Warta Paroki (.doc/.docx) <small>(opsional)</small></span>
-              <span id="wartaFileName" class="file-status">Klik / tarik file ke sini</span>
-              <input type="file" id="fileWarta" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
-            </label>
-            <button type="button" id="btnClearWarta" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Warta Paroki">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
-            </button>
-          </div>
-          <div id="wartaSessionWrap" class="session-select-wrap hidden">
-            <label for="wartaSessionSelect">Pilih Sesi Warta / Pawartos:</label>
-            <select id="wartaSessionSelect"></select>
-          </div>
-        </div>
-      </section>
-
-      <section class="rail-section">
-        <div class="section-label">
-          <h2>Lirik Lagu</h2>
-          <span class="meta-note">Lower third</span>
-        </div>
-
-        <div id="detectedSongsBox" class="detected-songs hidden">
-          <div class="detected-songs-head">Nomor lagu dari Teks Misa (klik untuk cari):</div>
-          <div id="detectedSongsList" class="detected-songs-list"></div>
-        </div>
-
-        <div class="song-tabs" role="tablist">
-          <button type="button" class="song-tab active" data-song="pembuka" id="tabPembuka">Pembuka</button>
-          <button type="button" class="song-tab" data-song="penutup" id="tabPenutup">Penutup</button>
-          <button type="button" class="song-tab" data-song="komuni" id="tabKomuni">Komuni</button>
-        </div>
-
-        <div class="song-pane" data-pane="pembuka">
-          <input type="text" id="songPembukaTitle" placeholder="Judul Lagu Pembuka (mis. PANGGILAN TUHAN)" />
-          <textarea id="songPembukaLyrics" rows="5" placeholder="Paste lirik lagu pembuka di sini...&#10;Pisahkan bait dengan baris kosong. Otomatis dibagi 2 baris per slide."></textarea>
-        </div>
-
-        <div class="song-pane hidden" data-pane="penutup">
-          <input type="text" id="songPenutupTitle" placeholder="Judul Lagu Penutup (mis. KAU RAJA MAHAKUASA)" />
-          <textarea id="songPenutupLyrics" rows="5" placeholder="Paste lirik lagu penutup di sini...&#10;Pisahkan bait dengan baris kosong."></textarea>
-        </div>
-
-        <div class="song-pane hidden" data-pane="komuni">
-          <input type="text" id="songKomuniTitle" placeholder="Judul Lagu Komuni (opsional)" />
-          <textarea id="songKomuniLyrics" rows="5" placeholder="Paste lirik lagu komuni di sini (jika ingin ditampilkan)..."></textarea>
-        </div>
-      </section>
-
-      <section class="rail-section">
-        <div class="section-label">
-          <h2>Pengaturan Output</h2>
-          <span class="meta-note">vMix &amp; Font</span>
-        </div>
-
-        <div class="settings-grid">
-          <label class="check-row">
-            <input type="checkbox" id="optInsertGreen" checked />
-            <span>Otomatis selipkan <strong>Green Slide</strong> antar section</span>
-          </label>
-          <label class="check-row">
-            <input type="checkbox" id="optArdasAwal" />
-            <span>Sertakan Doa Ardas di awal (opsional)</span>
-          </label>
-          <label class="check-row">
-            <input type="checkbox" id="optArdasAkhir" checked />
-            <span>Sertakan Doa Ardas sebelum Warta</span>
-          </label>
-          <label class="check-row">
-            <input type="checkbox" id="optIncludeQris" />
-            <span>Sertakan slide QRIS Kolekte (opsional)</span>
-          </label>
-        </div>
-
-        <div class="inline-controls">
-          <label class="ctrl-item">
-            <span>Warna Chroma Key</span>
-            <div class="color-row">
-              <input type="color" id="optGreenColor" value="#00b050" />
-              <code id="greenHexLabel">#00B050</code>
+      <div class="rail-scroll">
+        <!-- TAB 1: BAHAN & PENGATURAN DASAR -->
+        <div class="rail-pane" data-rail-pane="bahan">
+          <section class="rail-section">
+            <div class="section-label">
+              <h2>Sumber Dokumen</h2>
+              <span class="meta-note">Word .doc / .docx</span>
             </div>
-          </label>
-          <label class="ctrl-item">
-            <span>Maks. Karakter Full</span>
-            <input type="number" id="optMaxRight" value="280" min="120" max="480" step="10" />
-          </label>
-          <label class="ctrl-item">
-            <span>Maks. Karakter Bawah</span>
-            <input type="number" id="optMaxLower" value="145" min="60" max="260" step="5" />
-          </label>
-        </div>
 
-        <details class="qris-box" open>
-          <summary>Tema Liturgi, Warna &amp; Background</summary>
-          <div class="preset-grid" role="group" aria-label="Preset Masa Liturgi">
-            <button type="button" class="preset-btn active" data-preset="merah"><span class="p-dot" style="background:#c8161b"></span>Merah / Default</button>
-            <button type="button" class="preset-btn" data-preset="hijau"><span class="p-dot" style="background:#1b6b3a"></span>Biasa (Hijau)</button>
-            <button type="button" class="preset-btn" data-preset="ungu"><span class="p-dot" style="background:#5b2c6f"></span>Adven / Prapaskah</button>
-            <button type="button" class="preset-btn" data-preset="emas"><span class="p-dot" style="background:#b48628"></span>Natal / Paskah</button>
-            <button type="button" class="preset-btn" data-preset="terang"><span class="p-dot" style="background:#f4efe2;border:1px solid #b8924a"></span>Putih Terang</button>
-          </div>
-          <div class="theme-color-grid">
-            <div class="ctrl-item">
-              <span>Background Panel</span>
-              <div class="color-row"><input type="color" id="optPanelColor" value="#1c1e24" /><code id="panelHexLabel">#1C1E24</code></div>
-              <div class="swatch-row" data-target="optPanelColor">
-                <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam Arang"></button>
-                <button type="button" class="swatch" data-color="#0d3b22" style="background:#0d3b22" title="Hijau Liturgi"></button>
-                <button type="button" class="swatch" data-color="#2d1142" style="background:#2d1142" title="Ungu Liturgi"></button>
-                <button type="button" class="swatch" data-color="#3d2b0b" style="background:#3d2b0b" title="Emas Gelap"></button>
-                <button type="button" class="swatch" data-color="#102a4c" style="background:#102a4c" title="Biru Maria"></button>
-                <button type="button" class="swatch" data-color="#3b1014" style="background:#3b1014" title="Marun Gelap"></button>
-                <button type="button" class="swatch" data-color="#f7f4ec" style="background:#f7f4ec" title="Putih Krem"></button>
-              </div>
-            </div>
-            <div class="ctrl-item">
-              <span>Pita Judul</span>
-              <div class="color-row"><input type="color" id="optRibbonColor" value="#c8161b" /><code id="ribbonHexLabel">#C8161B</code></div>
-              <div class="swatch-row" data-target="optRibbonColor">
-                <button type="button" class="swatch" data-color="#c8161b" style="background:#c8161b" title="Merah"></button>
-                <button type="button" class="swatch" data-color="#c48814" style="background:#c48814" title="Emas"></button>
-                <button type="button" class="swatch" data-color="#1e7e45" style="background:#1e7e45" title="Hijau"></button>
-                <button type="button" class="swatch" data-color="#6f3296" style="background:#6f3296" title="Ungu"></button>
-                <button type="button" class="swatch" data-color="#b82468" style="background:#b82468" title="Rose Gaudete"></button>
-                <button type="button" class="swatch" data-color="#1d4e89" style="background:#1d4e89" title="Biru"></button>
-                <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam"></button>
-              </div>
-            </div>
-            <div class="ctrl-item">
-              <span>Teks Utama</span>
-              <div class="color-row"><input type="color" id="optTextColor" value="#ffffff" /><code id="textHexLabel">#FFFFFF</code></div>
-              <div class="swatch-row" data-target="optTextColor">
-                <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
-                <button type="button" class="swatch" data-color="#fff8e1" style="background:#fff8e1" title="Krem Terang"></button>
-                <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas Muda"></button>
-                <button type="button" class="swatch" data-color="#1b1c1e" style="background:#1b1c1e" title="Hitam"></button>
-                <button type="button" class="swatch" data-color="#2b3440" style="background:#2b3440" title="Abu Gelap"></button>
-                <button type="button" class="swatch" data-color="#0f2942" style="background:#0f2942" title="Biru Tua"></button>
-              </div>
-            </div>
-            <div class="ctrl-item">
-              <span>Teks Aksen / Judul</span>
-              <div class="color-row"><input type="color" id="optAccentColor" value="#f6da8a" /><code id="accentHexLabel">#F6DA8A</code></div>
-              <div class="swatch-row" data-target="optAccentColor">
-                <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas"></button>
-                <button type="button" class="swatch" data-color="#ffe066" style="background:#ffe066" title="Kuning Cerah"></button>
-                <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
-                <button type="button" class="swatch" data-color="#7ce0a3" style="background:#7ce0a3" title="Hijau Muda"></button>
-                <button type="button" class="swatch" data-color="#8a5e14" style="background:#8a5e14" title="Emas Tua"></button>
-                <button type="button" class="swatch" data-color="#9e1b1b" style="background:#9e1b1b" title="Marun"></button>
-              </div>
-            </div>
-          </div>
-          <label class="check-row" style="margin-top:8px;">
-            <input type="checkbox" id="optTextShadow" />
-            <span>Bayangan teks (jelas di atas foto background)</span>
-          </label>
-          <div class="file-row" style="margin-top:8px;">
-            <label class="file-drop" for="fileBgImage" data-drop-for="fileBgImage">
-              <span class="file-label">Gambar Background <small>(opsional)</small></span>
-              <span id="bgImageName" class="file-status">Warna solid</span>
-              <input type="file" id="fileBgImage" accept="image/*" />
-            </label>
-            <button type="button" id="btnClearBgImage" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Gambar Background">
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
-            </button>
-          </div>
-        </details>
-
-        <details class="qris-box" style="margin-top:8px;">
-          <summary>Font &amp; Ukuran Teks PPTX</summary>
-          <label class="ctrl-item" style="margin-top:8px;">
-            <span>Jenis Font</span>
-            <select id="optFontName">
-              <option value="Calibri" selected>Calibri (Default)</option>
-              <option value="Arial">Arial</option>
-              <option value="Segoe UI">Segoe UI</option>
-              <option value="Trebuchet MS">Trebuchet MS</option>
-              <option value="Verdana">Verdana</option>
-              <option value="Tahoma">Tahoma</option>
-              <option value="Georgia">Georgia (Serif)</option>
-              <option value="Times New Roman">Times New Roman</option>
-              <option value="Cambria">Cambria</option>
-              <option value="Montserrat">Montserrat</option>
-              <option value="Poppins">Poppins</option>
-            </select>
-          </label>
-          <div class="font-grid">
-            <label class="ctrl-item">
-              <span>Judul Pita Merah</span>
-              <input type="number" id="fontRibbon" value="34" min="18" max="54" step="2" />
-            </label>
-            <label class="ctrl-item">
-              <span>Judul Tunggal Besar</span>
-              <input type="number" id="fontBigTitle" value="76" min="36" max="110" step="2" />
-            </label>
-            <label class="ctrl-item">
-              <span>Isi Full Slide</span>
-              <input type="number" id="fontBodyRight" value="42" min="22" max="76" step="2" />
-            </label>
-            <label class="ctrl-item">
-              <span>Isi Lower Third (Bawah)</span>
-              <input type="number" id="fontBodyLower" value="44" min="22" max="76" step="2" />
-            </label>
-          </div>
-        </details>
-
-        <details class="qris-box" style="margin-top:8px;">
-          <summary>Template Canva (.pptx)</summary>
-          <p class="overlay-note">Upload file <strong>.pptx</strong> hasil download dari Canva. Program otomatis mendeteksi slide desainnya dan memakai background/grafis dari template tersebut.</p>
-          <label class="file-drop" for="fileTemplatePptx" data-drop-for="fileTemplatePptx" style="margin-bottom:8px;">
-            <span class="file-label">Template Canva (.pptx)</span>
-            <span id="tplFileName" class="file-status">Default bawaan</span>
-            <input type="file" id="fileTemplatePptx" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" />
-          </label>
-          <div id="tplMappingWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
-            <label class="ctrl-item"><span>Full + Pita (Bacaan 1/2/Injil)</span><select id="mapFullRibbon"></select></label>
-            <label class="ctrl-item"><span>Full Polos (Lanjutan Bacaan)</span><select id="mapFullPlain"></select></label>
-            <label class="ctrl-item"><span>Kanan + Pita (Daftar Lagu / Ardas)</span><select id="mapRightRibbon"></select></label>
-            <label class="ctrl-item"><span>Kanan Polos (Warta / Anamnesis)</span><select id="mapRightPlain"></select></label>
-            <label class="ctrl-item"><span>Bawah + Pita (Lagu / Syahadat)</span><select id="mapLowerRibbon"></select></label>
-            <label class="ctrl-item"><span>Bawah Polos (Judul / Ayat Mazmur)</span><select id="mapLowerPlain"></select></label>
-            <label class="ctrl-item"><span>QRIS Kolekte (ambil langsung dari template)</span><select id="mapQris"></select></label>
-            <label class="ctrl-item"><span>Green Slide (opsional)</span><select id="mapGreen"></select></label>
-          </div>
-          <button type="button" id="btnResetTemplate" class="btn btn-sm btn-danger hidden" style="width:100%;">Hapus Template Canva (Pakai Default)</button>
-        </details>
-
-        <details class="qris-box" style="margin-top:8px;">
-          <summary>Gambar QRIS Kolekte 1 &amp; 2 (tersimpan permanen)</summary>
-          <div class="qris-slots">
-            <div class="qris-slot">
-              <span>QRIS Kolekte 1</span>
-              <img id="qrisPreview1" class="qris-thumb hidden" alt="QRIS 1" />
-              <div class="qris-actions">
-                <label class="btn btn-sm btn-ghost">
-                  Upload <input type="file" id="uploadQris1" accept="image/*" hidden />
+            <div class="upload-group">
+              <div class="file-row">
+                <label class="file-drop" for="fileMisa" data-drop-for="fileMisa">
+                  <span class="file-label">Teks Misa (.doc/.docx)</span>
+                  <span id="misaFileName" class="file-status">Klik / tarik file ke sini</span>
+                  <input type="file" id="fileMisa" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
                 </label>
-                <button type="button" id="delQris1" class="btn btn-sm btn-danger hidden">Hapus</button>
+                <button type="button" id="btnClearMisa" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Teks Misa">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
+                </button>
               </div>
+              <div id="misaSummary" class="parse-summary hidden"></div>
             </div>
-            <div class="qris-slot">
-              <span>QRIS Kolekte 2</span>
-              <img id="qrisPreview2" class="qris-thumb hidden" alt="QRIS 2" />
-              <div class="qris-actions">
-                <label class="btn btn-sm btn-ghost">
-                  Upload <input type="file" id="uploadQris2" accept="image/*" hidden />
-                </label>
-                <button type="button" id="delQris2" class="btn btn-sm btn-danger hidden">Hapus</button>
-              </div>
-            </div>
-          </div>
-        </details>
 
+            <div class="upload-group">
+              <div class="file-row">
+                <label class="file-drop" for="fileWarta" data-drop-for="fileWarta">
+                  <span class="file-label">Warta Paroki <small>(opsional)</small></span>
+                  <span id="wartaFileName" class="file-status">Klik / tarik file ke sini</span>
+                  <input type="file" id="fileWarta" accept=".docx,.doc,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword" />
+                </label>
+                <button type="button" id="btnClearWarta" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Warta Paroki">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
+                </button>
+              </div>
+              <div id="wartaSessionWrap" class="session-select-wrap hidden">
+                <label for="wartaSessionSelect">Pilih Sesi Warta / Pawartos:</label>
+                <select id="wartaSessionSelect"></select>
+              </div>
+            </div>
+          </section>
+
+          <section class="rail-section">
+            <div class="section-label">
+              <h2>Opsi Susunan Slide</h2>
+              <span class="meta-note">vMix</span>
+            </div>
+
+            <div class="settings-grid">
+              <label class="check-row">
+                <input type="checkbox" id="optInsertGreen" checked />
+                <span>Otomatis selipkan <strong>Green Slide</strong> antar section</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="optArdasAwal" />
+                <span>Sertakan Doa Ardas di awal (opsional)</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="optArdasAkhir" checked />
+                <span>Sertakan Doa Ardas sebelum Warta</span>
+              </label>
+              <label class="check-row">
+                <input type="checkbox" id="optIncludeQris" />
+                <span>Sertakan slide QRIS Kolekte (opsional)</span>
+              </label>
+            </div>
+
+            <div class="inline-controls">
+              <label class="ctrl-item">
+                <span>Chroma Key</span>
+                <div class="color-row">
+                  <input type="color" id="optGreenColor" value="#00b050" />
+                  <code id="greenHexLabel">#00B050</code>
+                </div>
+              </label>
+              <label class="ctrl-item">
+                <span>Maks. Full</span>
+                <input type="number" id="optMaxRight" value="280" min="120" max="480" step="10" />
+              </label>
+              <label class="ctrl-item">
+                <span>Maks. Bawah</span>
+                <input type="number" id="optMaxLower" value="145" min="60" max="260" step="5" />
+              </label>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: LIRIK LAGU -->
+        <div class="rail-pane hidden" data-rail-pane="lagu">
+          <section class="rail-section">
+            <div class="section-label">
+              <h2>Lirik Lagu</h2>
+              <span class="meta-note">Lower third</span>
+            </div>
+
+            <div id="detectedSongsBox" class="detected-songs hidden">
+              <div class="detected-songs-head">Nomor lagu dari Teks Misa (klik untuk cari):</div>
+              <div id="detectedSongsList" class="detected-songs-list"></div>
+            </div>
+
+            <div class="song-tabs" role="tablist">
+              <button type="button" class="song-tab active" data-song="pembuka" id="tabPembuka">Pembuka</button>
+              <button type="button" class="song-tab" data-song="penutup" id="tabPenutup">Penutup</button>
+              <button type="button" class="song-tab" data-song="komuni" id="tabKomuni">Komuni</button>
+            </div>
+
+            <div class="song-pane" data-pane="pembuka">
+              <input type="text" id="songPembukaTitle" placeholder="Judul Lagu Pembuka (mis. PANGGILAN TUHAN)" />
+              <textarea id="songPembukaLyrics" rows="8" placeholder="Paste lirik lagu pembuka di sini...&#10;Pisahkan bait dengan baris kosong. Otomatis dibagi 2 baris per slide."></textarea>
+            </div>
+
+            <div class="song-pane hidden" data-pane="penutup">
+              <input type="text" id="songPenutupTitle" placeholder="Judul Lagu Penutup (mis. KAU RAJA MAHAKUASA)" />
+              <textarea id="songPenutupLyrics" rows="8" placeholder="Paste lirik lagu penutup di sini...&#10;Pisahkan bait dengan baris kosong."></textarea>
+            </div>
+
+            <div class="song-pane hidden" data-pane="komuni">
+              <input type="text" id="songKomuniTitle" placeholder="Judul Lagu Komuni (opsional)" />
+              <textarea id="songKomuniLyrics" rows="8" placeholder="Paste lirik lagu komuni di sini (jika ingin ditampilkan)..."></textarea>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 3: TAMPILAN, FONT, TEMPLATE & QRIS -->
+        <div class="rail-pane hidden" data-rail-pane="tampilan">
+          <section class="rail-section">
+            <details class="qris-box" style="border-top:none;padding-top:0;" open>
+              <summary>Tema Liturgi, Warna &amp; Background</summary>
+              <div class="preset-grid" role="group" aria-label="Preset Masa Liturgi">
+                <button type="button" class="preset-btn active" data-preset="merah"><span class="p-dot" style="background:#c8161b"></span>Merah / Default</button>
+                <button type="button" class="preset-btn" data-preset="hijau"><span class="p-dot" style="background:#1b6b3a"></span>Biasa (Hijau)</button>
+                <button type="button" class="preset-btn" data-preset="ungu"><span class="p-dot" style="background:#5b2c6f"></span>Adven / Prapaskah</button>
+                <button type="button" class="preset-btn" data-preset="emas"><span class="p-dot" style="background:#b48628"></span>Natal / Paskah</button>
+                <button type="button" class="preset-btn" data-preset="terang"><span class="p-dot" style="background:#f4efe2;border:1px solid #b8924a"></span>Putih Terang</button>
+              </div>
+              <div class="theme-color-grid">
+                <div class="ctrl-item">
+                  <span>Background Panel</span>
+                  <div class="color-row"><input type="color" id="optPanelColor" value="#1c1e24" /><code id="panelHexLabel">#1C1E24</code></div>
+                  <div class="swatch-row" data-target="optPanelColor">
+                    <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam Arang"></button>
+                    <button type="button" class="swatch" data-color="#0d3b22" style="background:#0d3b22" title="Hijau Liturgi"></button>
+                    <button type="button" class="swatch" data-color="#2d1142" style="background:#2d1142" title="Ungu Liturgi"></button>
+                    <button type="button" class="swatch" data-color="#3d2b0b" style="background:#3d2b0b" title="Emas Gelap"></button>
+                    <button type="button" class="swatch" data-color="#102a4c" style="background:#102a4c" title="Biru Maria"></button>
+                    <button type="button" class="swatch" data-color="#3b1014" style="background:#3b1014" title="Marun Gelap"></button>
+                    <button type="button" class="swatch" data-color="#f7f4ec" style="background:#f7f4ec" title="Putih Krem"></button>
+                  </div>
+                </div>
+                <div class="ctrl-item">
+                  <span>Pita Judul</span>
+                  <div class="color-row"><input type="color" id="optRibbonColor" value="#c8161b" /><code id="ribbonHexLabel">#C8161B</code></div>
+                  <div class="swatch-row" data-target="optRibbonColor">
+                    <button type="button" class="swatch" data-color="#c8161b" style="background:#c8161b" title="Merah"></button>
+                    <button type="button" class="swatch" data-color="#c48814" style="background:#c48814" title="Emas"></button>
+                    <button type="button" class="swatch" data-color="#1e7e45" style="background:#1e7e45" title="Hijau"></button>
+                    <button type="button" class="swatch" data-color="#6f3296" style="background:#6f3296" title="Ungu"></button>
+                    <button type="button" class="swatch" data-color="#b82468" style="background:#b82468" title="Rose Gaudete"></button>
+                    <button type="button" class="swatch" data-color="#1d4e89" style="background:#1d4e89" title="Biru"></button>
+                    <button type="button" class="swatch" data-color="#1c1e24" style="background:#1c1e24" title="Hitam"></button>
+                  </div>
+                </div>
+                <div class="ctrl-item">
+                  <span>Teks Utama</span>
+                  <div class="color-row"><input type="color" id="optTextColor" value="#ffffff" /><code id="textHexLabel">#FFFFFF</code></div>
+                  <div class="swatch-row" data-target="optTextColor">
+                    <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
+                    <button type="button" class="swatch" data-color="#fff8e1" style="background:#fff8e1" title="Krem Terang"></button>
+                    <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas Muda"></button>
+                    <button type="button" class="swatch" data-color="#1b1c1e" style="background:#1b1c1e" title="Hitam"></button>
+                    <button type="button" class="swatch" data-color="#2b3440" style="background:#2b3440" title="Abu Gelap"></button>
+                    <button type="button" class="swatch" data-color="#0f2942" style="background:#0f2942" title="Biru Tua"></button>
+                  </div>
+                </div>
+                <div class="ctrl-item">
+                  <span>Teks Aksen / Judul</span>
+                  <div class="color-row"><input type="color" id="optAccentColor" value="#f6da8a" /><code id="accentHexLabel">#F6DA8A</code></div>
+                  <div class="swatch-row" data-target="optAccentColor">
+                    <button type="button" class="swatch" data-color="#f6da8a" style="background:#f6da8a" title="Emas"></button>
+                    <button type="button" class="swatch" data-color="#ffe066" style="background:#ffe066" title="Kuning Cerah"></button>
+                    <button type="button" class="swatch" data-color="#ffffff" style="background:#ffffff" title="Putih"></button>
+                    <button type="button" class="swatch" data-color="#7ce0a3" style="background:#7ce0a3" title="Hijau Muda"></button>
+                    <button type="button" class="swatch" data-color="#8a5e14" style="background:#8a5e14" title="Emas Tua"></button>
+                    <button type="button" class="swatch" data-color="#9e1b1b" style="background:#9e1b1b" title="Marun"></button>
+                  </div>
+                </div>
+              </div>
+              <label class="check-row" style="margin-top:8px;">
+                <input type="checkbox" id="optTextShadow" />
+                <span>Bayangan teks (jelas di atas foto background)</span>
+              </label>
+              <div class="file-row" style="margin-top:8px;">
+                <label class="file-drop" for="fileBgImage" data-drop-for="fileBgImage">
+                  <span class="file-label">Gambar Background <small>(opsional)</small></span>
+                  <span id="bgImageName" class="file-status">Warna solid</span>
+                  <input type="file" id="fileBgImage" accept="image/*" />
+                </label>
+                <button type="button" id="btnClearBgImage" class="btn btn-sm btn-danger icon-btn hidden" title="Hapus Gambar Background">
+                  <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4h11M5.5 4V2.5h5V4M6.5 7v4.5M9.5 7v4.5M3.5 4l.8 9.5h7.4L12.5 4"/></svg>
+                </button>
+              </div>
+            </details>
+
+            <details class="qris-box" style="margin-top:10px;" open>
+              <summary>Font &amp; Ukuran Teks PPTX</summary>
+              <label class="ctrl-item" style="margin-top:8px;">
+                <span>Jenis Font</span>
+                <select id="optFontName">
+                  <option value="Calibri" selected>Calibri (Default)</option>
+                  <option value="Arial">Arial</option>
+                  <option value="Segoe UI">Segoe UI</option>
+                  <option value="Trebuchet MS">Trebuchet MS</option>
+                  <option value="Verdana">Verdana</option>
+                  <option value="Tahoma">Tahoma</option>
+                  <option value="Georgia">Georgia (Serif)</option>
+                  <option value="Times New Roman">Times New Roman</option>
+                  <option value="Cambria">Cambria</option>
+                  <option value="Montserrat">Montserrat</option>
+                  <option value="Poppins">Poppins</option>
+                </select>
+              </label>
+              <div class="font-grid">
+                <label class="ctrl-item">
+                  <span>Judul Pita Merah</span>
+                  <input type="number" id="fontRibbon" value="34" min="18" max="54" step="2" />
+                </label>
+                <label class="ctrl-item">
+                  <span>Judul Tunggal Besar</span>
+                  <input type="number" id="fontBigTitle" value="76" min="36" max="110" step="2" />
+                </label>
+                <label class="ctrl-item">
+                  <span>Isi Full Slide</span>
+                  <input type="number" id="fontBodyRight" value="42" min="22" max="76" step="2" />
+                </label>
+                <label class="ctrl-item">
+                  <span>Isi Lower Third</span>
+                  <input type="number" id="fontBodyLower" value="44" min="22" max="76" step="2" />
+                </label>
+              </div>
+            </details>
+
+            <details class="qris-box" style="margin-top:10px;">
+              <summary>Template Canva (.pptx)</summary>
+              <p class="overlay-note">Upload file <strong>.pptx</strong> hasil download dari Canva. Program otomatis mendeteksi slide desainnya dan memakai background/grafis dari template tersebut.</p>
+              <label class="file-drop" for="fileTemplatePptx" data-drop-for="fileTemplatePptx" style="margin-bottom:8px;">
+                <span class="file-label">Template Canva (.pptx)</span>
+                <span id="tplFileName" class="file-status">Default bawaan</span>
+                <input type="file" id="fileTemplatePptx" accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation" />
+              </label>
+              <div id="tplMappingWrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px;">
+                <label class="ctrl-item"><span>Full + Pita (Bacaan 1/2/Injil)</span><select id="mapFullRibbon"></select></label>
+                <label class="ctrl-item"><span>Full Polos (Lanjutan Bacaan)</span><select id="mapFullPlain"></select></label>
+                <label class="ctrl-item"><span>Kanan + Pita (Daftar Lagu / Ardas)</span><select id="mapRightRibbon"></select></label>
+                <label class="ctrl-item"><span>Kanan Polos (Warta / Anamnesis)</span><select id="mapRightPlain"></select></label>
+                <label class="ctrl-item"><span>Bawah + Pita (Lagu / Syahadat)</span><select id="mapLowerRibbon"></select></label>
+                <label class="ctrl-item"><span>Bawah Polos (Judul / Ayat Mazmur)</span><select id="mapLowerPlain"></select></label>
+                <label class="ctrl-item"><span>QRIS Kolekte (ambil langsung dari template)</span><select id="mapQris"></select></label>
+                <label class="ctrl-item"><span>Green Slide (opsional)</span><select id="mapGreen"></select></label>
+              </div>
+              <button type="button" id="btnResetTemplate" class="btn btn-sm btn-danger hidden" style="width:100%;">Hapus Template Canva (Pakai Default)</button>
+            </details>
+
+            <details class="qris-box" style="margin-top:10px;">
+              <summary>Gambar QRIS Kolekte 1 &amp; 2</summary>
+              <div class="qris-slots">
+                <div class="qris-slot">
+                  <span>QRIS Kolekte 1</span>
+                  <img id="qrisPreview1" class="qris-thumb hidden" alt="QRIS 1" />
+                  <div class="qris-actions">
+                    <label class="btn btn-sm btn-ghost">
+                      Upload <input type="file" id="uploadQris1" accept="image/*" hidden />
+                    </label>
+                    <button type="button" id="delQris1" class="btn btn-sm btn-danger hidden">Hapus</button>
+                  </div>
+                </div>
+                <div class="qris-slot">
+                  <span>QRIS Kolekte 2</span>
+                  <img id="qrisPreview2" class="qris-thumb hidden" alt="QRIS 2" />
+                  <div class="qris-actions">
+                    <label class="btn btn-sm btn-ghost">
+                      Upload <input type="file" id="uploadQris2" accept="image/*" hidden />
+                    </label>
+                    <button type="button" id="delQris2" class="btn btn-sm btn-danger hidden">Hapus</button>
+                  </div>
+                </div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </div>
+
+      <div class="rail-footer">
         <button id="btnAssemble" class="btn btn-primary btn-full">Susun &amp; Preview Slide</button>
-      </section>
+      </div>
     </aside>
 
-    <!-- RIGHT COLUMN: LIVE PREVIEW & QUICK EDITOR -->
-    <section class="panel-right">
+    <!-- CENTER PANEL: LIVE 16:9 STAGE & EDITOR -->
+    <section class="panel-center">
       <div class="stage-card">
         <div class="stage-bar">
           <div class="stage-nav">
-            <button id="btnPrev" class="btn btn-sm btn-ghost" disabled>&larr; Sebelumnya</button>
+            <button id="btnPrev" class="btn btn-sm btn-ghost" disabled>&larr; Prev</button>
             <span id="stageIndexLabel" class="stage-index">Belum ada slide</span>
-            <button id="btnNext" class="btn btn-sm btn-ghost" disabled>Berikutnya &rarr;</button>
+            <button id="btnNext" class="btn btn-sm btn-ghost" disabled>Next &rarr;</button>
           </div>
           <div class="stage-tools">
-            <button id="btnAddSlide" class="btn btn-sm btn-ghost">+ Tambah Slide</button>
+            <button id="btnAddSlide" class="btn btn-sm btn-ghost">+ Slide</button>
             <button id="btnAddGreen" class="btn btn-sm btn-green" disabled>+ Green</button>
             <button id="btnSplitSlide" class="btn btn-sm btn-ghost" disabled>Pecah 2</button>
             <button id="btnMergeNext" class="btn btn-sm btn-ghost" disabled>Gabung</button>
@@ -333,40 +360,12 @@
         <div class="stage-viewport">
           <div id="slideStage" class="slide-stage">
             <div class="stage-empty">
-              <p>Upload <strong>Teks Misa (.docx)</strong> atau <strong>Warta Paroki (.docx)</strong> di sebelah kiri, lalu klik <strong>Susun &amp; Preview Slide</strong>.</p>
+              <p>Upload <strong>Teks Misa (.doc/.docx)</strong> atau <strong>Warta Paroki</strong> di panel kiri, lalu klik <strong>Susun &amp; Preview Slide</strong>.</p>
             </div>
           </div>
         </div>
 
         <div id="editorForm" class="editor-form hidden">
-          <div class="editor-row">
-            <label>
-              <span>Layout Slide</span>
-              <select id="editLayout">
-                <option value="full_ribbon">Full Slide + Pita Merah</option>
-                <option value="full_plain">Full Slide Polos</option>
-                <option value="lower_ribbon">Bawah (Lower Third) + Pita Merah</option>
-                <option value="lower_plain">Bawah (Lower Third) Polos</option>
-                <option value="left_ribbon">Panel Kiri + Pita Merah</option>
-                <option value="left_plain">Panel Kiri Polos</option>
-                <option value="right_ribbon">Panel Kanan + Pita Merah</option>
-                <option value="right_plain">Panel Kanan Polos</option>
-                <option value="kolekte_table">Tabel Kolekte &amp; Sumbangan</option>
-                <option value="notasi">Notasi Angka (Full Slide)</option>
-                <option value="qris">QRIS Kolekte</option>
-                <option value="green">Green Slide (vMix)</option>
-              </select>
-            </label>
-            <label>
-              <span>Judul / Pita Merah</span>
-              <input type="text" id="editTitle" placeholder="Opsional" />
-            </label>
-            <label>
-              <span>Subtitle Kitab</span>
-              <input type="text" id="editSubtitle" placeholder="Mis. Bacaan dari Kitab Yesaya (...)" />
-            </label>
-          </div>
-
           <div class="style-strip">
             <div class="align-group" role="group" aria-label="Perataan teks">
               <button type="button" class="btn btn-sm btn-ghost align-btn icon-btn" data-align="left" title="Rata Kiri">
@@ -404,9 +403,37 @@
             </div>
           </div>
 
+          <div class="editor-row">
+            <label>
+              <span>Layout Slide</span>
+              <select id="editLayout">
+                <option value="full_ribbon">Full Slide + Pita Merah</option>
+                <option value="full_plain">Full Slide Polos</option>
+                <option value="lower_ribbon">Bawah (Lower Third) + Pita Merah</option>
+                <option value="lower_plain">Bawah (Lower Third) Polos</option>
+                <option value="left_ribbon">Panel Kiri + Pita Merah</option>
+                <option value="left_plain">Panel Kiri Polos</option>
+                <option value="right_ribbon">Panel Kanan + Pita Merah</option>
+                <option value="right_plain">Panel Kanan Polos</option>
+                <option value="kolekte_table">Tabel Kolekte &amp; Sumbangan</option>
+                <option value="notasi">Notasi Angka (Full Slide)</option>
+                <option value="qris">QRIS Kolekte</option>
+                <option value="green">Green Slide (vMix)</option>
+              </select>
+            </label>
+            <label>
+              <span>Judul / Pita Merah</span>
+              <input type="text" id="editTitle" placeholder="Opsional" />
+            </label>
+            <label>
+              <span>Subtitle Kitab</span>
+              <input type="text" id="editSubtitle" placeholder="Mis. Bacaan dari Kitab Yesaya (...)" />
+            </label>
+          </div>
+
           <label class="editor-body-wrap">
             <span>Isi Teks Slide <small>(gunakan Tab setelah L / U / I untuk format dialog)</small></span>
-            <textarea id="editBody" rows="4"></textarea>
+            <textarea id="editBody" rows="3"></textarea>
           </label>
 
           <div class="editor-footer">
@@ -419,26 +446,23 @@
           </div>
         </div>
       </div>
+    </section>
 
-      <div class="list-card">
-        <div class="list-head">
-          <div class="list-title-wrap">
-            <h3>Daftar Slide</h3>
-            <span id="slideSearchCount" class="list-hint">Klik untuk edit &middot; tarik untuk ubah urutan</span>
-          </div>
-          <div class="list-controls">
-            <div class="slide-search-wrap">
-              <input type="search" id="slideSearchInput" class="slide-search-input" placeholder="Cari slide (mis. kolekte, injil, ardas, #12)..." aria-label="Cari slide" />
-            </div>
-            <div class="view-toggle" role="group" aria-label="Tampilan daftar slide">
-              <button type="button" id="btnViewGrid" class="view-btn active" title="Tampilan Grid Thumbnail">Grid</button>
-              <button type="button" id="btnViewList" class="view-btn" title="Tampilan List Ringkas">List</button>
-            </div>
+    <!-- RIGHT PANEL: VERTICAL SLIDE FILMSTRIP -->
+    <aside class="panel-deck">
+      <div class="deck-head">
+        <div class="deck-title-row">
+          <h3>Daftar Slide</h3>
+          <div class="view-toggle" role="group" aria-label="Tampilan daftar slide">
+            <button type="button" id="btnViewGrid" class="view-btn active" title="Tampilan Grid Thumbnail">Grid</button>
+            <button type="button" id="btnViewList" class="view-btn" title="Tampilan List Ringkas">List</button>
           </div>
         </div>
-        <div id="slideList" class="slide-list is-grid"></div>
+        <input type="search" id="slideSearchInput" class="slide-search-input" placeholder="Cari slide (kolekte, injil, #12)..." aria-label="Cari slide" />
+        <span id="slideSearchCount" class="list-hint">Klik untuk edit &middot; tarik untuk ubah urutan</span>
       </div>
-    </section>
+      <div id="slideList" class="slide-list is-grid"></div>
+    </aside>
   </main>
 
   <footer class="app-footer">
@@ -446,6 +470,6 @@
   </footer>
 
   <div id="toast" class="toast hidden" role="status"></div>
-  <script src="/static/app.js?v=33"></script>
+  <script src="/static/app.js?v=34"></script>
 </body>
 </html>
